@@ -100,6 +100,8 @@ export function Auth() {
       const user: User = {
         name: `${firstName} ${lastName}`,
         contact: email,
+        email,
+        mobile: '',
         username,
         bio: "",
         id: uid(),
@@ -119,6 +121,8 @@ export function Auth() {
     const user: User = {
       name: "مسافر ره‌نگار",
       contact,
+      email: contact.includes("@") ? contact : "",
+      mobile: /^(?:\\+98|0)9\\d{9}$/.test(contact) ? contact : "",
       bio: "",
       id: uid(),
       joinedAt: new Date().toISOString(),

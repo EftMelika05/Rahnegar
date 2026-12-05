@@ -1487,3 +1487,5 @@ footer {
 .day-theme-picker .chips {
   margin: 8px 0 0;
 }
+
+.story-date{display:block;margin-top:4px;font-size:.75rem;color:var(--muted);font-weight:400}

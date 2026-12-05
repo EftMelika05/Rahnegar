@@ -65,9 +65,44 @@ export function Shell({ children }: { children: ReactNode }) {
           </nav>
 
           <div className="row header-actions">
-            <Action href={data.user ? "/active-trip" : "/auth"} secondary>
-              {data.user ? "سفر من" : "ورود / ثبت‌نام"}
-            </Action>
+            {data.user ? (
+              <div className={styles.profileMenu}>
+                <Action href="/profile" secondary>
+                  <Icon name="user-round" />
+                  پروفایل
+                  <Icon name="chevron-down" />
+                </Action>
+
+                <nav
+                  className={styles.profileDropdown}
+                  aria-label="منوی پروفایل"
+                >
+                  <Link href="/profile">
+                    <Icon name="user-round" />
+                    اطلاعات حساب
+                  </Link>
+
+                  <Link href="/saved">
+                    <Icon name="bookmark" />
+                    ذخیره‌ها
+                  </Link>
+
+                  <Link href="/plans">
+                    <Icon name="map" />
+                    پلن‌کارت‌ها
+                  </Link>
+
+                  <Link href="/explore">
+                    <Icon name="notebook-pen" />
+                    سفرنامه‌ها
+                  </Link>
+                </nav>
+              </div>
+            ) : (
+              <Action href="/auth" secondary>
+                ورود / ثبت‌نام
+              </Action>
+            )}
 
             <button
               className="icon-button menu"
@@ -84,11 +119,15 @@ export function Shell({ children }: { children: ReactNode }) {
 
       <main id="main">{children}</main>
 
-      <footer>
-        <div className="wrap foot">
-          <div>
-            <Link className="brand" href="/">
-              <span>
+      <footer className={styles.footer}>
+        <div className={`wrap ${styles.footerContent}`}>
+          <section className={styles.footerBrand} aria-label="درباره ره‌نگار">
+            <Link
+              className={`brand ${styles.footerLogo}`}
+              href="/"
+              aria-label="ره‌نگار"
+            >
+              <span className={styles.footerBrandIcon}>
                 <Icon name="mountain" />
               </span>
 
@@ -98,27 +137,55 @@ export function Shell({ children }: { children: ReactNode }) {
               </span>
             </Link>
 
-            <p>مقصدهای ایران و روایت‌هایی از راه</p>
-          </div>
+            <p className={styles.footerDescription}>
+              مقصدهای ایران و روایت‌هایی از راه
+            </p>
+          </section>
 
-          <div className="footer-column">
-            <strong>مسیرهای ره‌نگار</strong>
-            <nav aria-label="پیوندهای پایین صفحه">
-              <Link href="/places">کشف مکان‌ها</Link>
-              <Link href="/builder">ساخت پلن</Link>
-              <Link href="/history">سوابق سفر</Link>
-              <Link href="/profile">پروفایل</Link>
+          <section className={styles.footerColumn}>
+            <h2 className={styles.footerHeading}>
+              <Icon name="compass" />
+              مسیرهای ره‌نگار
+            </h2>
+            <nav
+              className={styles.footerLinks}
+              aria-label="پیوندهای پایین صفحه"
+            >
+              <Link href="/places">
+                <Icon name="map-pin" />
+                کشف مکان‌ها
+              </Link>
+              <Link href="/builder">
+                <Icon name="map" />
+                ساخت پلن
+              </Link>
+              <Link href="/history">
+                <Icon name="history" />
+                سوابق سفر
+              </Link>
+              <Link href="/profile">
+                <Icon name="user-round" />
+                پروفایل
+              </Link>
             </nav>
-          </div>
+          </section>
 
-          <div className="footer-column">
-            <strong>همراه سفر تو</strong>
-            <p>کشف مقصدها، ساخت برنامه و ثبت روایت‌های شخصی.</p>
-            <Link href="/explore">خواندن سفرنامه‌ها ←</Link>
-          </div>
+          <section className={styles.footerColumn}>
+            <h2 className={styles.footerHeading}>
+              <Icon name="footprints" />
+              همراه سفر تو
+            </h2>
+            <p className={styles.footerDescription}>
+              کشف مقصدها، ساخت برنامه و ثبت روایت‌های شخصی.
+            </p>
+            <Link className={styles.footerExploreLink} href="/explore">
+              خواندن سفرنامه‌ها
+              <Icon name="arrow-left" />
+            </Link>
+          </section>
         </div>
 
-        <div className="wrap footer-bottom">
+        <div className={`wrap ${styles.footerBottom}`}>
           <span>ره‌نگار · هر راه، داستانی دارد.</span>
           <span>پروژه گردشگری و برنامه‌ریزی سفر</span>
         </div>
