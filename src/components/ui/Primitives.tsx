@@ -1,0 +1,26 @@
+'use client';
+import Link from 'next/link';
+import { useState, type ReactNode } from 'react';
+import { brand, fa, type Story, type Plan, places } from '@/lib/data';
+import { toggle, uid, useStore } from '@/lib/state';
+const paths:Record<string,ReactNode>={
+  mountain:<path d="m2 19 7-11 4 6 3-9 6 14H2Zm5-8 2 2 2-2m3-1 2 2 2-2"/>,
+  pin:<><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></>,
+  compass:<><circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5L16 8Z"/></>,
+  arrow:<path d="M20 12H4m7-7-7 7 7 7"/>,
+  bookmark:<path d="M6 4h12v17l-6-4-6 4V4Z"/>,
+  heart:<path d="M20.8 5.7a5 5 0 0 0-7.1 0L12 7.4l-1.7-1.7a5 5 0 0 0-7.1 7.1l1.7 1.7L12 21l7.1-6.5 1.7-1.7a5 5 0 0 0 0-7.1Z"/>,
+  user:<><circle cx="12" cy="8" r="3.5"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></>,
+  search:<><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></>,
+  menu:<path d="M4 6h16M4 12h16M4 18h16"/>,
+  calendar:<><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></>,
+  clock:<><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
+  check:<path d="m5 12 4 4L19 6"/>, plus:<path d="M12 5v14M5 12h14"/>,
+};
+export function Icon({name}:{name:string}) {return <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;}
+export function Picture({image,alt='',className=''}:{image:string;alt?:string;className?:string}) {return <img className={className} src={'/images/'+image+'.webp'} alt={alt}/>;}
+export function Action({href,children,secondary=false}:{href:string;children:ReactNode;secondary?:boolean}) {return <Link className={'button'+(secondary?' secondary':'')} href={href}>{children}</Link>;}
+export function Heading({eyebrow,title,description,children}:{eyebrow?:string;title:string;description?:string;children?:ReactNode}) {return <div className="heading"><div>{eyebrow&&<div className="eyebrow"><i/>{eyebrow}</div>}<h1>{title}</h1>{description&&<p>{description}</p>}</div>{children}</div>;}
+export function Section({title,href,label,children}:{title:string;href?:string;label?:string;children:ReactNode}) {return <section className="section"><div className="section-head"><h2>{title}</h2>{href&&<Link href={href}>{label||'مشاهده همه'} <Icon name="arrow"/></Link>}</div>{children}</section>;}
+export function Empty({children}:{children:ReactNode}) {return <div className="empty"><Icon name="compass"/><div>{children}</div></div>;}
+export function Options({values}:{values:string[]}) {return <>{values.map(v=><option key={v}>{v}</option>)}</>;}

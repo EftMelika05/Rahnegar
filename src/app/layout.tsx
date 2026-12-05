@@ -1,18 +1,10 @@
-import type { Metadata } from "next";
-import { Vazirmatn } from "next/font/google";
-import "./globals.css";
-import AppProviders from "@/providers/app-providers";
-
-const vazir = Vazirmatn({ subsets: ["arabic", "latin"], variable: "--font-vazir" });
-
-export const metadata: Metadata = { title: "گشتا", description: "تجربه‌های گردشگری کرمان" };
-
-export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <html lang="fa" dir="rtl" className={vazir.variable}>
-      <body className="font-sans bg-white text-gray-900 antialiased">
-        <AppProviders>{children}</AppProviders>
-      </body>
-    </html>
-  );
+import type { Metadata } from 'next';
+import '@fontsource-variable/vazirmatn';
+import './globals.css';
+import '@/styles/globals.css';
+import { Provider } from '@/lib/state';
+import {Shell} from '@/components/layout/Shell';
+export const metadata: Metadata = { title: 'ره‌نگار | کشف ایران و برنامه‌ریزی سفر', description: 'مقصدهای ایران، برنامه‌های آماده و روایت مسافران در ره‌نگار.' };
+export default function Layout({children}: {children: React.ReactNode}) {
+  return <html lang="fa" dir="rtl"><body><Provider><Shell>{children}</Shell></Provider></body></html>;
 }
