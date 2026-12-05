@@ -1,15 +1,10 @@
 'use client';
-import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { useState } from 'react';
-import { fa, places, plans, stories, type Activity, type Plan } from '@/lib/data';
-import { put, toggle, uid, useStore, type Trip } from '@/lib/state';
-import { Action, Empty, Heading, Icon, Options, Picture, PlaceCard, PlanCard, StoryCard } from '@/components/ui';
-
-import {budgets,types,destinations,interests,date,count,percent,move,valid} from './helpers';
-import {ActivityEditor} from './ActivityEditor';
-export function History() {
-  const {data}=useStore();const [filter,F]=useState('همه');
-  const list=[...(data.active?[data.active]:[]),...data.history].filter(t=>filter==='همه'||(filter==='در حال اجرا'?!t.finished:!!t.finished));
-  return <div className="wrap page"><Heading eyebrow="سفرهای من" title="سوابق اجرا" description="پیشرفت، مسیر و تاریخ سفرهای قبلی و فعلی."/><div className="chips">{['همه','پایان یافته','در حال اجرا'].map(x=><button type="button" key={x} className={filter===x?'chip on':'chip'} aria-pressed={filter===x} onClick={()=>F(x)}>{x}</button>)}</div><div className="stack">{list.length?list.map(t=><details key={t.id} className="panel history-item"><summary><Picture image={t.plan.image}/><div><h3>{t.plan.title}</h3><p>{fa((t.expenses||[]).reduce((sum,e)=>sum+e.amount,0))} تومان مخارج ثبت‌شده</p><p>{date(t.started)}{t.finished?' تا '+date(t.finished):''}</p></div><span className="chip">{t.finished?'پایان یافته':'در حال اجرا'} · {fa(percent(t))}٪</span></summary><ul>{t.plan.activities.map(a=><li key={a.id}>روز {fa(a.day)} · {a.title} · {t.done.includes(a.id)?'انجام شد':'انجام نشده'}</li>)}</ul><Action href={t.finished?'/travelogues/new?trip='+t.id:'/active-trip'} secondary>{t.finished?'نوشتن سفرنامه':'ادامه سفر'}</Action></details>):<Empty>سفری در این بخش ثبت نشده است.</Empty>}</div></div>;
-}
+import {useState} from 'react';
+import {CalendarDays,MapPin,Camera,Wallet,ArrowLeft} from 'lucide-react';
+import {fa} from '@/lib/data';
+import {useStore} from '@/lib/state';
+import {Action,Empty,Picture} from '@/components/ui';
+import {date} from './helpers';
+import {stats} from './TripRecap';
+import s from './TripRecap.module.css';
+export function History(){const {data,ready}=useStore(),[filter,F]=useState('همه'),[query,Q]=useState('');const all=[...(data.active?[data.active]:[]),...data.history.filter(t=>t.id!==data.active?.id)],list=all.filter(t=>(filter==='همه'||(filter==='پایان یافته'?!!t.finished:!t.finished))&&`${t.plan.title} ${t.plan.city}`.includes(query.trim()));return <main dir="rtl" className={`${s.root} wrap page`}><header className={s.hero}><Picture image="masal"/><div><span className={s.eyebrow}>RAHNEGAR / MY JOURNEYS</span><h1>رد پای سفرهای من</h1><p>هر مسیر، تجربه‌ای که برای همیشه همراه تو می‌ماند.</p><Action href="/builder">ساخت سفر تازه</Action></div></header><section className={s.historyStats}><article><strong>{fa(all.length)}</strong><span>همه سفرها</span></article><article><strong>{fa(all.filter(t=>t.finished).length)}</strong><span>سفرهای پایان یافته</span></article><article><strong>{fa(all.reduce((a,t)=>a+stats(t).memories,0))}</strong><span>خاطرات ثبت‌شده</span></article></section><div className={s.filters}><nav className={s.tabs}>{['همه','پایان یافته','در حال اجرا'].map(x=><button key={x} onClick={()=>F(x)} aria-pressed={filter===x}>{x}</button>)}</nav><input aria-label="جست‌وجوی سفرها" placeholder="جست‌وجوی مقصد یا عنوان…" value={query} onChange={e=>Q(e.target.value)}/></div>{!ready?<Empty>در حال بارگذاری…</Empty>:!list.length?<Empty>سفری در این بخش پیدا نشد.</Empty>:<section className={s.historyGrid}>{list.map(t=>{const m=stats(t);return <article className={s.historyCard} key={t.id}><div className={s.cover}><Picture image={t.plan.image}/><span className={s.pill}>{t.finished?'پایان یافته':'در حال اجرا'}</span></div><div className={s.dayBody}><small><MapPin size={14}/> {t.plan.city} · {fa(t.plan.days)} روز</small><h2>{t.plan.title}</h2><p><CalendarDays size={15}/> {date(t.started)}{t.finished?' تا '+date(t.finished):''}</p><div className={s.progress}><span style={{width:`${m.progress}%`}}/></div><small>{fa(m.progress)}٪ پیشرفت</small><div className={s.cardFacts}><span><Camera size={16}/> {fa(m.memories)} خاطره</span><span><Wallet size={16}/> {fa(m.spent)} تومان</span></div><Action href={t.finished?'/panel/runs/'+encodeURIComponent(t.id):'/active-trip'}>{t.finished?'جزئیات سفر':'ادامه سفر'} <ArrowLeft size={16}/></Action></div></article>})}</section>}</main>}
