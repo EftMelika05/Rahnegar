@@ -1,0 +1,10 @@
+'use client';
+import {useState} from 'react';
+import {addDays,digits,formatDate,fromJalali,jalaliParts,monthLength,months,todayISO} from '@/lib/jalali';
+import s from './JalaliPicker.module.css';
+export function JalaliPicker({label,value,onChange,min}:{label:string;value:string;onChange:(iso:string)=>void;min?:string}){
+ const p=jalaliParts(value)||jalaliParts(todayISO())!;const [open,O]=useState(false),[view,V]=useState({year:p.year,month:p.month});
+ const first=fromJalali(view.year,view.month,1)!;const offset=(new Date(first+'T12:00:00Z').getUTCDay()+1)%7;
+ const shift=(n:number)=>V(v=>({year:v.year+(v.month+n===0?-1:v.month+n===13?1:0),month:(v.month+n+11)%12+1}));
+ return <div className={s.root}><span>{label}</span><button type="button" className={s.trigger} aria-expanded={open} onClick={()=>{V({year:p.year,month:p.month});O(!open)}}>{formatDate(value)} <span>▾</span></button>{open&&<div className={s.calendar} role="group" aria-label={'تقویم '+label}><div className={s.nav}><button type="button" aria-label="ماه قبل" onClick={()=>shift(-1)}>‹</button><select aria-label="ماه" value={view.month} onChange={e=>V({...view,month:Number(e.target.value)})}>{months.map((m,i)=><option key={m} value={i+1}>{m}</option>)}</select><select aria-label="سال" value={view.year} onChange={e=>V({...view,year:Number(e.target.value)})}>{Array.from({length:31},(_,i)=>p.year-15+i).map(y=><option key={y} value={y}>{digits(y)}</option>)}</select><button type="button" aria-label="ماه بعد" onClick={()=>shift(1)}>›</button></div><div className={s.grid}>{['ش','ی','د','س','چ','پ','ج'].map((d,i)=><small key={'w'+i}>{d}</small>)}{Array.from({length:offset},(_,i)=><span key={'e'+i}/>)}{Array.from({length:monthLength(view.year,view.month)},(_,i)=>{const iso=addDays(first,i);return <button key={iso} type="button" disabled={!!min&&iso<min} aria-label={formatDate(iso)} aria-pressed={iso===value} onClick={()=>{onChange(iso);O(false)}}>{digits(i+1)}</button>})}</div><button type="button" className={s.close} onClick={()=>O(false)}>بستن تقویم</button></div>}</div>
+}
