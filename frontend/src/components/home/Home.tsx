@@ -1,37 +1,188 @@
-'use client';
-import Link from 'next/link';
-import { UserRoundPlus, MapPin, SlidersHorizontal, Sparkles, Footprints, Trophy } from 'lucide-react';
-import styles from './Home.module.css';
-import {places,plans,stories,fa} from '@/lib/data';
-import {Action,Icon,Picture,PlaceCard,PlanCard,Section,StoryCard} from '@/components/ui';
-export function Home(){return <>
-<section className={`hero wrap ${styles.hero}`} aria-labelledby="home-hero-title">
-  <Picture image="hero" alt="چشم‌اندازی از طبیعت ایران" className={styles.heroImage}/>
-  <div className={styles.heroShade} aria-hidden="true"/>
-  <div className={styles.heroCopy}>
-    <p className={styles.heroEyebrow}>کشف کن، تجربه کن، به اشتراک بگذار</p>
-    <h1 id="home-hero-title">ماجراجویی بعدی‌ات<br/><em>از اینجا شروع می‌شه!</em></h1>
-    <p className={styles.heroDescription}>مکان‌های تازه کشف کن، تجربه‌های متفاوت بساز و با کمک رهنگار، سفر بعدی‌ات رو هوشمندانه برنامه‌ریزی کن.</p>
-    <Action href="/ai-suggest">پیشنهاد هوشمند <Icon name="arrow"/></Action>
-  </div>
-</section>
-<div className="wrap"><section className={styles.journey} aria-labelledby="journey-title">
-  <header className={styles.journeyHeading}>
-    <span className={styles.journeyOrnament} aria-hidden="true"><span/><Sparkles size={19} strokeWidth={1.5}/><span/></span>
-    <h2 id="journey-title">مسیر ماجراجویی با رهنگار</h2>
-    <p>از انتخاب مقصد تا ثبت خاطرات، همراهت هستیم.</p>
-  </header>
-  <div className={styles.journeyCard}>
-    {[{n:1,title:'ثبت‌نام کن',desc:'به جمع رهنگاری‌ها بپیوند',href:'/auth',Icon:UserRoundPlus},{n:2,title:'مقصدت رو انتخاب کن',desc:'مقصد و زمان سفرت رو مشخص کن',href:'/places',Icon:MapPin},{n:3,title:'جزئیات رو تعیین کن',desc:'سبک سفر و بودجه‌ات رو انتخاب کن',href:'/builder',Icon:SlidersHorizontal},{n:4,title:'پیشنهادات رو ببین',desc:'پلان پیشنهادی رهنگار رو دریافت کن',href:'/ai-suggest',Icon:Sparkles},{n:5,title:'آماده سفر شو',desc:'پلنت رو تغییر بده و به سفر برو',href:'/active-trip',Icon:Footprints},{n:6,title:'تجربیات رو به اشتراک بذار',desc:'سفرنامه بساز و امتیاز بگیر',href:'/explore',Icon:Trophy}].map(({n,title,desc,href,Icon:StepIcon})=><Link className={styles.journeyStep} href={href} key={n}>
-      <span className={styles.journeyIcon}><StepIcon size={25} strokeWidth={1.55}/></span>
-      <span className={styles.journeyNumber}>مرحله {fa(n)}</span>
-      <strong>{title}</strong>
-      <span className={styles.journeyDescription}>{desc}</span>
-    </Link>)}
-  </div>
-</section>
-<Section title="مقصدهایی برای کشف" href="/places"><div className="destination-mosaic">{places.slice(0,4).map(p=><Link className="mosaic-tile" key={p.id} href={'/places/'+p.id}><Picture image={p.image} alt={p.title}/><div><span>{p.region} / {p.kind}</span><h3>{p.title}</h3><span>مشاهده مقصد ←</span></div></Link>)}</div></Section>
-<aside className="planning-feature"><div className="planning-copy"><span className="eyebrow">برنامه‌ای مخصوص تو</span><h2>راه خودت را<br/>روی نقشه پیدا کن.</h2><p>مقصد، مدت سفر و علاقه‌هات رو انتخاب کن؛ یک برنامه روزبه‌روز بساز و هر جا خواستی تغییرش بده.</p><Action href="/builder">ساخت پلن اختصاصی <Icon name="arrow"/></Action><div className="planning-tags"><span>انتخاب مقصد</span><span>زمان‌بندی روزانه</span><span>ویرایش آزاد</span></div></div><div className="planning-image"><Picture image="forest"/><div className="mini-itinerary"><span className="eyebrow">نمونه برنامه · گیلان</span>{['طلوع در ییلاق','پیاده‌روی در جنگل','استراحت در کلبه'].map((x,i)=><div key={x}><span className="step-icon">{fa(i+1)}</span><strong>{x}</strong></div>)}</div></div></aside>
-<Section title="پلن‌کارت‌های منتخب" href="/plans"><div className="grid">{plans.map(p=><PlanCard key={p.id} plan={p}/>)}</div></Section>
-<Section title="روایت‌هایی از دل سفر" href="/explore"><div className="grid">{stories.map(s=><StoryCard key={s.id} story={s}/>)}</div></Section>
-</div></>}
+"use client";
+import Link from "next/link";
+import {
+  UserRoundPlus,
+  MapPin,
+  SlidersHorizontal,
+  Sparkles,
+  Footprints,
+  Trophy,
+} from "lucide-react";
+import styles from "./Home.module.css";
+import { places, plans, stories, fa } from "@/lib/data";
+import {
+  Action,
+  Icon,
+  Picture,
+  PlaceCard,
+  PlanCard,
+  Section,
+  StoryCard,
+} from "@/components/ui";
+export function Home() {
+  return (
+    <>
+      <section
+        className={`hero wrap ${styles.hero}`}
+        aria-labelledby="home-hero-title"
+      >
+        <Picture
+          image="hero"
+          alt="چشم‌اندازی از طبیعت ایران"
+          className={styles.heroImage}
+        />
+        <div className={styles.heroShade} aria-hidden="true" />
+        <div className={styles.heroCopy}>
+          <p className={styles.heroEyebrow}>
+            کشف کن، تجربه کن، به اشتراک بگذار
+          </p>
+          <h1 id="home-hero-title">
+            ماجراجویی بعدی‌ات
+            <br />
+            <em>از اینجا شروع می‌شه!</em>
+          </h1>
+          <p className={styles.heroDescription}>
+            مکان‌های تازه کشف کن، تجربه‌های متفاوت بساز و با کمک رهنگار، سفر
+            بعدی‌ات رو هوشمندانه برنامه‌ریزی کن.
+          </p>
+          <Action href="/ai-suggest">
+            پیشنهاد هوشمند <Icon name="arrow" />
+          </Action>
+        </div>
+      </section>
+      <div className="wrap">
+        <section className={styles.journey} aria-labelledby="journey-title">
+          <header className={styles.journeyHeading}>
+            <span className={styles.journeyOrnament} aria-hidden="true">
+              <span />
+              <Sparkles size={19} strokeWidth={1.5} />
+              <span />
+            </span>
+            <h2 id="journey-title">مسیر ماجراجویی با رهنگار</h2>
+            <p>از انتخاب مقصد تا ثبت خاطرات، همراهت هستیم.</p>
+          </header>
+          <div className={styles.journeyCard}>
+            {[
+              {
+                n: 1,
+                title: "ثبت‌نام کن",
+                desc: "به جمع رهنگاری‌ها بپیوند",
+                href: "/auth",
+                Icon: UserRoundPlus,
+              },
+              {
+                n: 2,
+                title: "مقصدت رو انتخاب کن",
+                desc: "مقصد و زمان سفرت رو مشخص کن",
+                href: "/places",
+                Icon: MapPin,
+              },
+              {
+                n: 3,
+                title: "جزئیات رو تعیین کن",
+                desc: "سبک سفر و بودجه‌ات رو انتخاب کن",
+                href: "/builder",
+                Icon: SlidersHorizontal,
+              },
+              {
+                n: 4,
+                title: "پیشنهادات رو ببین",
+                desc: "پلان پیشنهادی رهنگار رو دریافت کن",
+                href: "/ai-suggest",
+                Icon: Sparkles,
+              },
+              {
+                n: 5,
+                title: "آماده سفر شو",
+                desc: "پلنت رو تغییر بده و به سفر برو",
+                href: "/active-trip",
+                Icon: Footprints,
+              },
+              {
+                n: 6,
+                title: "تجربیات رو به اشتراک بذار",
+                desc: "سفرنامه بساز و امتیاز بگیر",
+                href: "/explore",
+                Icon: Trophy,
+              },
+            ].map(({ n, title, desc, href, Icon: StepIcon }) => (
+              <Link className={styles.journeyStep} href={href} key={n}>
+                <span className={styles.journeyIcon}>
+                  <StepIcon size={25} strokeWidth={1.55} />
+                </span>
+                <strong>{title}</strong>
+                <span className={styles.journeyDescription}>{desc}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+        <Section title="مقصدهایی برای کشف" href="/places">
+          <div className="destination-mosaic">
+            {places.slice(0, 4).map((p) => (
+              <Link className="mosaic-tile" key={p.id} href={"/places/" + p.id}>
+                <Picture image={p.image} alt={p.title} />
+                <div>
+                  <span>
+                    {p.region} / {p.kind}
+                  </span>
+                  <h3>{p.title}</h3>
+                  <span>مشاهده مقصد ←</span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </Section>
+        <aside className="planning-feature">
+          <div className="planning-copy">
+            <span className="eyebrow">برنامه‌ای مخصوص تو</span>
+            <h2>
+              راه خودت را
+              <br />
+              روی نقشه پیدا کن.
+            </h2>
+            <p>
+              مقصد، مدت سفر و علاقه‌هات رو انتخاب کن؛ یک برنامه روزبه‌روز بساز و
+              هر جا خواستی تغییرش بده.
+            </p>
+            <Action href="/builder">
+              ساخت پلن اختصاصی <Icon name="arrow" />
+            </Action>
+            <div className="planning-tags">
+              <span>انتخاب مقصد</span>
+              <span>زمان‌بندی روزانه</span>
+              <span>ویرایش آزاد</span>
+            </div>
+          </div>
+          <div className="planning-image">
+            <Picture image="forest" />
+            <div className="mini-itinerary">
+              <span className="eyebrow">نمونه برنامه · گیلان</span>
+              {["طلوع در ییلاق", "پیاده‌روی در جنگل", "استراحت در کلبه"].map(
+                (x, i) => (
+                  <div key={x}>
+                    <span className="step-icon">{fa(i + 1)}</span>
+                    <strong>{x}</strong>
+                  </div>
+                ),
+              )}
+            </div>
+          </div>
+        </aside>
+        <Section title="پلن‌کارت‌های منتخب" href="/plans">
+          <div className="grid">
+            {plans.map((p) => (
+              <PlanCard key={p.id} plan={p} />
+            ))}
+          </div>
+        </Section>
+        <Section title="روایت‌هایی از دل سفر" href="/explore">
+          <div className="grid">
+            {stories.map((s) => (
+              <StoryCard key={s.id} story={s} />
+            ))}
+          </div>
+        </Section>
+      </div>
+    </>
+  );
+}
