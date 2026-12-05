@@ -1,3 +1,4 @@
+import {digits,jalaliParts,todayISO} from '@/lib/jalali';
 import Link from "next/link";
 import { Compass } from "lucide-react";
 
@@ -15,7 +16,7 @@ export function SiteFooter() {
           </p>
         </div>
         <p className="text-xs text-[#788477]">
-          © {new Date().getFullYear()} — تمامی حقوق محفوظ است.
+          © {digits(jalaliParts(todayISO())!.year)} — تمامی حقوق محفوظ است.
         </p>
       </div>
     </footer>

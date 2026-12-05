@@ -1,7 +1,7 @@
 'use client';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { Plan, Story } from './data';
-export type Trip = {id: string; plan: Plan; done: string[]; started: string; finished?: string; memories?:Record<string,{text:string;photo?:string}>; expenses?:{id:string;title:string;amount:number;category:string;activityId?:string;day?:number;createdAt?:string}[]; packing?:string[]};
+export type Trip = {id: string; plan: Plan; done: string[]; started: string; finished?: string; memories?:Record<string,{text:string;photo?:string}>; expenses?:{id:string;title:string;amount:number;category:string;activityId?:string;day?:number;createdAt?:string}[]; packing?:string[]; packingItems?:string[]; removedPacking?:string[]; skipped?:string[]; currentDay?:number; ratings?:Record<string,number>};
 export type User = {name:string; contact:string; bio:string; username?:string; id?:string; avatar?:string; joinedAt?:string};
 export type Comment = {id:string; name:string; body:string; rating?:number; createdAt?:string};
 type Data = {following:string[];saved:string[]; liked:string[]; drafts:Story[]; published:Story[]; custom:Plan[]; active:Trip|null; history:Trip[]; user:User|null; comments:Record<string,Comment[]>};
