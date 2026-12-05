@@ -1,0 +1,6 @@
+'use client';
+import {stories,fa} from '@/lib/data';
+import {publicPlans} from '@/lib/planner';
+import {useStore,toggle} from '@/lib/state';
+import {Heading,Picture,StoryCard,PlanCard,Empty} from '@/components/ui';
+export function PublicProfile({name}:{name:string}){const {data,update}=useStore();const list=[...data.published,...stories].filter(s=>s.author===name);const mine=data.user?.name===name;return <main className="wrap page"><div className="trip-banner"><Picture image="hero"/><div><small>جامعه مسافران ره‌نگار</small><h2>{name}</h2></div></div><Heading title={name} description={mine?data.user?.bio||'': 'علاقه‌مند به سفر و روایت مسیرها'}><button className="button" onClick={()=>update(d=>({...d,following:toggle(d.following,name)}))}>{data.following.includes(name)?'لغو دنبال کردن':'دنبال کردن'}</button></Heading><div className="trip-metrics"><div><small>سفرنامه‌ها</small><strong>{fa(list.length)}</strong></div><div><small>پلن‌های اشتراکی</small><strong>{fa(publicPlans(list).length)}</strong></div></div><h2>سفرنامه‌ها</h2>{list.length?<div className="grid">{list.map(s=><StoryCard key={s.id} story={s}/>)}</div>:<Empty>هنوز سفرنامه‌ای ندارد.</Empty>}<h2>پلن‌های قابل استفاده</h2><div className="grid">{publicPlans(list).map(p=><PlanCard key={p.id} plan={p}/>)}</div></main>}
