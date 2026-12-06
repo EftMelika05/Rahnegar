@@ -173,13 +173,13 @@
   align-items: center;
 }
 
-.profileMenu > a {
+.profileMenu > button {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
 }
 
-.profileMenu > a svg {
+.profileMenu > button svg {
   width: 16px;
   height: 16px;
 }
@@ -220,8 +220,7 @@
     visibility 160ms ease;
 }
 
-.profileMenu:hover .profileDropdown,
-.profileMenu:focus-within .profileDropdown {
+.profileMenu .dropdownOpen {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
@@ -300,3 +299,10 @@
     font-size: 0.75rem;
   }
 }
+
+.profileDropdown { inset-inline-end: 0; inset-inline-start: auto; right: auto; max-width: calc(100vw - 24px); }
+
+.brandMark { width:44px; height:44px; flex:none; display:block; border-radius:13px; }
+.profileDropdown .logoutButton { display:flex; align-items:center; gap:10px; text-align:start; width:100%; padding:11px 12px; margin-top:4px; border:0; border-top:1px solid var(--rn-linen); border-radius:0 0 9px 9px; background:transparent; color:var(--rn-midnight); font:inherit; font-size:.88rem; cursor:pointer; }
+.profileDropdown .logoutButton:hover { background:var(--rn-linen); }
+@media(max-width:700px){.brandMark{width:36px;height:36px;}}

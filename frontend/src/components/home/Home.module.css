@@ -223,3 +223,4 @@
     font-size: .73rem;
   }
 }
+.journeyCard{background:linear-gradient(145deg,#e6ded0,#fcfbf8 65%);gap:14px;padding:24px}.journeyStep{position:relative;background:#fffdfa;border:1px solid #e6ded0;padding:24px 12px 18px;box-shadow:0 5px 16px #3c3e4a0b}.journeyIcon{position:relative;background:#e6ded0;color:#3c3e4a;border-radius:20px;width:66px;height:66px}.journeyStep:nth-child(even) .journeyIcon{background:#3c3e4a;color:#f3f1ec}.journeyNumber{position:absolute;top:-9px;right:-9px;background:#c8b9a6;color:#3c3e4a;border:2px solid #fffdfa;border-radius:50%;width:26px;height:26px;display:grid;place-items:center}.journeyStep:hover{border-color:#c8b9a6}.journeyDescription{max-width:18ch}@media(max-width:600px){.journeyCard{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px;gap:10px}.journeyStep{padding:18px 8px;gap:9px}.journeyIcon{width:53px;height:53px}}

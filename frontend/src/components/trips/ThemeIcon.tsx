@@ -1,0 +1,2 @@
+import {Sparkles,Landmark,Trees,ShoppingBag,Compass,Image,BookOpen,Home} from 'lucide-react';
+export function ThemeIcon({theme}:{theme:string}){const Symbol=({'ترکیبی':Sparkles,'تاریخی':Landmark,'طبیعت':Trees,'خرید':ShoppingBag,'تفریح':Compass,'موزه':Image,'مذهبی':BookOpen,'روستا':Home} as Record<string,typeof Sparkles>)[theme]||Sparkles;return <Symbol size={18} strokeWidth={1.7} aria-hidden="true"/>}
