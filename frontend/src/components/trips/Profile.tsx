@@ -224,8 +224,8 @@ function ProfileRow({title,icon,count,action,children}:{title:string;icon:ReactN
 }
 
 function JournalCard({story,draft=false,onDelete}:{story:Story;draft?:boolean;onDelete?:()=>void}){
- const photo=story.journal?.find(j=>j.photo)?.photo;
+ const photo=story.image?.startsWith('data:')?story.image:story.photos?.[0]||story.journal?.find(j=>j.photo)?.photo;
  const href=draft?'/travelogues/edit?id='+encodeURIComponent(story.id):'/travelogues/'+encodeURIComponent(story.id);
  const excerpt=(story.summary||story.body||story.journal?.find(j=>j.text)?.text||'خاطرات این مسیر را در دفتر سفر دنبال کن.').trim();
- return <article className={s.journalCard}><Link className={s.journalPhoto} href={href}>{photo?<img src={photo} alt="تصویر ثبت‌شده سفر"/>:<Picture image={story.image||'hero'}/>}<span>{draft?'خصوصی · پیش‌نویس':'منتشرشده'}</span></Link><div className={s.journalBody}><small><MapPin size={14}/>{story.city||'مقصد ثبت نشده'} · {formatDate(story.publishedAt||story.createdAt)}</small><Link href={href}><h3>{story.title||'سفرنامه بدون عنوان'}</h3></Link><p>{excerpt}</p><div className={s.journalActions}><Link href={href}>{draft?'ویرایش و انتشار':'خواندن سفرنامه'} <ArrowLeft size={16}/></Link>{draft&&onDelete&&<button type="button" onClick={onDelete}>حذف</button>}</div></div></article>;
+ return <article className={s.journalCard}><Link className={s.journalPhoto} href={href}>{photo?<img src={photo} alt="تصویر ثبت‌شده سفر"/>:<Picture image={story.image||'hero'}/>}<span>{draft?'خصوصی · پیش‌نویس':'منتشرشده'}</span></Link><div className={s.journalBody}><small><MapPin size={14}/>{story.city||'مقصد ثبت نشده'} · {formatDate(story.publishedAt||story.createdAt)}</small><Link href={href}><h3>{story.title||'سفرنامه بدون عنوان'}</h3></Link><p>{excerpt}</p><div className={s.journalActions}><Link href={href}>{draft?'ویرایش و انتشار':'خواندن سفرنامه'} <ArrowLeft size={16}/></Link>{!draft&&<Link href={'/travelogues/edit?id='+encodeURIComponent(story.id)}>مدیریت / ویرایش</Link>}</div></div></article>;
 }
