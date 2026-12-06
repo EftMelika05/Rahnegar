@@ -1,0 +1,34 @@
+import {places,type Plan,type Activity} from './data';
+export const themes=['ترکیبی','تاریخی','طبیعت','خرید','تفریح','موزه','مذهبی','روستا'];
+import {destinations,provinceOf,capitalOf} from './destinations';
+export const cities=destinations.map(d=>d.name);
+export {provinceOf,capitalOf};
+export const money=(n:number)=>n.toLocaleString('fa-IR')+' تومان';
+export const km=(a:{lat:number;lon:number},b:{lat:number;lon:number})=>{const r=Math.PI/180;const h=Math.sin((b.lat-a.lat)*r/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin((b.lon-a.lon)*r/2)**2;return 6371*2*Math.asin(Math.min(1,Math.sqrt(h)));};
+export function candidates(city:string,outside:boolean){const province=provinceOf(city);return places.filter(p=>p.region===province&&(outside||p.city===capitalOf(province)));}
+export function generatePlan(input:{city:string;start:string;end:string;days:number;budget:string;type:string;outside:boolean;themes:string[];dayThemes?:string[][];wanted:string[]}):Plan{
+ const pool=candidates(input.city,input.outside), unused=pool.filter(p=>!isFood(p.kind)); const activities:Activity[]=[];
+ 
+ const add=(day:number,title:string,time:string,kind:string,place?:string,distance?:number)=>activities.push({id:crypto.randomUUID(),day,title,time,endTime:({ '08:00':'09:00','09:30':'11:30','12:30':'13:30','14:00':'16:00','19:00':'20:00'} as Record<string,string>)[time],kind,duration:kind==='گردش'?'۲ ساعت':'۱ ساعت',place,distance});
+ for(let day=1;day<=input.days;day++){
+  const selectedThemes=input.dayThemes?.[day-1]?.length?input.dayThemes[day-1]:[input.themes[day-1]||'ترکیبی'];const theme=selectedThemes[0];
+  const pick=(near?:typeof pool[number])=>{const eligible=near?unused.filter(p=>p.city===near.city):unused;eligible.sort((a,b)=>{const score=(p:typeof pool[number])=> (input.wanted.includes(p.id)?-1000:0)+(selectedThemes.includes(p.kind)?-100:0)+(p.financialLevel===input.budget?-20:0)+(near?km(near,p):0);return score(a)-score(b)});const picked=eligible[0];if(picked)unused.splice(unused.indexOf(picked),1);return picked;};
+  const a=pick(),b=pick(a);
+  const meal=(kind:string,near?:typeof pool[number],exclude?:string)=>pool.filter(p=>mealMatches(p,kind==='کافه'?'صبحانه':'ناهار')&&p.city===(near?.city||capitalOf(input.city))).sort((x,y)=>Number(x.id===exclude)-Number(y.id===exclude)+(near?(km(x,near)-km(y,near))*.001:0))[0];
+  const breakfast=meal('کافه',a), lunch=meal('رستوران',a);
+  const dinner=meal('رستوران',b||a,lunch?.id); const fallback=theme==='خرید'?'گشت بازار و خرید محلی':theme==='طبیعت'?'پیاده‌روی در فضای باز':theme==='تاریخی'?'گشت بافت تاریخی': 'گشت آزاد در محله';
+  add(day,breakfast?.title||'صبحانه · نیاز به انتخاب کافه','08:00','صبحانه',breakfast?.id); add(day,a?.title||fallback,'09:30','گردش',a?.id); add(day,lunch?.title||'ناهار · نیاز به انتخاب رستوران','12:30','ناهار',lunch?.id); add(day,b?.title||fallback,'14:00','گردش',b?.id,a&&b&&!a.approximateLocation&&!b.approximateLocation?Math.round(km(a,b)*10)/10:undefined); add(day,dinner?.title||'شام · نیاز به انتخاب رستوران','19:00','شام',dinner?.id);
+ }
+ return {...input,city:provinceOf(input.city),id:crypto.randomUUID(),title:'سفر به '+provinceOf(input.city),image:pool[0]?.image||'hero',description:'برنامه پیشنهادی روزانه · زمان رفت‌وآمد و ساعات بازدید نیازمند بررسی است.',activities};
+}
+
+export function publicPlans(stories:import('./data').Story[]){return stories.filter(s=>s.plan).map(s=>({...s.plan!,id:'shared-'+s.id,author:s.author}));}
+
+export const isFood=(kind:string)=>kind==='کافه'||kind==='رستوران';
+const breakfastRestaurants=['fuman-jeyran','torghabeh-sun','fasham-avita'];
+export const mealMatches=(p:{id:string;kind:string},kind:string)=>kind==='صبحانه'?p.kind==='کافه'||breakfastRestaurants.includes(p.id):p.kind==='رستوران';
+export const isMeal=(kind?:string)=>['صبحانه','ناهار','شام'].includes(kind||'');
+export const themeIcon=(theme:string)=>({'ترکیبی':'✦','تاریخی':'🏛','طبیعت':'🌿','خرید':'🛍','تفریح':'🎡','موزه':'🖼','مذهبی':'◈','روستا':'⌂'} as Record<string,string>)[theme]||'✦';
+export function replacementPlaces(plan:Plan,a:Activity){const local=plan.activities.find(x=>x.day===a.day&&!isMeal(x.kind)&&x.place);const city=places.find(p=>p.id===local?.place)?.city||capitalOf(plan.city);return candidates(plan.city,!!plan.outside).filter(p=>p.city===city&&(isMeal(a.kind)?mealMatches(p,a.kind!):!isFood(p.kind)));}
+export function validSchedule(plan:Plan,minDay=1){for(let day=minDay;day<=plan.days;day++){const list=plan.activities.filter(a=>a.day===day);if(list[0]?.kind!=='صبحانه'||list[list.length-1]?.kind!=='شام')return false;if(list.filter(a=>isMeal(a.kind)).map(a=>a.kind).join('|')!=='صبحانه|ناهار|شام')return false;for(let i=0;i<list.length;i++){const a=list[i];if(!a.place||!replacementPlaces(plan,a).some(p=>p.id===a.place)||!a.time||!a.endTime||a.time>=a.endTime||(i>0&&list[i-1].endTime!>a.time))return false;}}return true;}
+export function normalizeMeals(plan:Plan,makeId:()=>string,minDay=1):Plan{const activities=plan.activities.filter(a=>a.day<minDay);for(let d=minDay;d<=plan.days;d++){const old=plan.activities.filter(a=>a.day===d);if(validSchedule({...plan,days:d},d)){activities.push(...old);continue;}const visits=old.filter(a=>!isMeal(a.kind)&&!isFood(places.find(p=>p.id===a.place)?.kind||'')&&(a.place||a.kind==='گردش'));const city=places.find(p=>p.id===visits[0]?.place)?.city||capitalOf(plan.city);const pool=candidates(plan.city,!!plan.outside).filter(p=>p.city===city);const meal=(kind:string,time:string,endTime:string,exclude?:string):Activity=>{const prior=old.find(a=>a.kind===kind);const choices=pool.filter(p=>mealMatches(p,kind));const p=choices.find(p=>p.id===prior?.place)||choices.find(p=>p.id!==exclude)||choices[0];return {id:prior?.id||makeId(),day:d,kind,title:p?.title||kind+' · نیاز به انتخاب مکان غذایی',place:p?.id,time,endTime,duration:'۱ ساعت'};};const first=meal('صبحانه','08:00','09:00'),lunch=meal('ناهار','12:30','13:30'),dinner=meal('شام','19:00','20:00',lunch.place);activities.push(first,...visits.slice(0,1).map(a=>({...a,kind:'گردش',time:'09:30',endTime:'11:30'})),lunch,...visits.slice(1).map((a,i)=>({...a,kind:'گردش',time:`${14+i}:00`,endTime:`${15+i}:00`})),dinner);}return {...plan,activities};}

@@ -1,0 +1,10 @@
+'use client';
+import {fa} from '@/lib/data';
+import type {Trip} from '@/lib/state';
+import {currentDay,dayResolved} from '@/lib/tripFlow';
+import s from './TripStudio.module.css';
+export function JourneyMap({trip}:{trip:Trip}){
+ const current=currentDay(trip),height=trip.plan.days*78+55;
+ const nodes=Array.from({length:trip.plan.days},(_,i)=>({day:i+1,x:i%2?78:242,y:49+i*78}));
+ return <section className={s.journeyMap}><div><small>مسیر ماجراجویی</small><h2>تا اینجا کجای سفری؟</h2><p>روز {fa(current)} از {fa(trip.plan.days)}</p><p>هر ایستگاه، یک روز و یک خاطره تازه.</p></div><svg viewBox={`0 0 320 ${height}`} role="img" aria-label="مسیر پیشرفت روزهای سفر"><rect width="320" height={height} rx="20" fill="#f3f1ec"/>{nodes.map((n,i)=><g key={'terrain'+i}><path d={`M-20 ${n.y+20} Q70 ${n.y-40} 160 ${n.y+22} T340 ${n.y+6}`} fill="none" stroke="#e6ded0" strokeWidth="23" opacity=".8"/><path d={`M${i%2?220:22} ${n.y+24} l16 -23 15 23 10 -14 12 14Z`} fill="#c8b9a6" opacity=".52"/>{[0,1,2].map(j=>{const x=(i%2?218:25)+j*21,y=n.y-19+(j%2)*13;return <g key={j} opacity=".7"><path d={`M${x} ${y-15} l-9 13 h5 l-7 10 h22 l-7 -10 h5Z`} fill={j===1?'#9fa3ad':'#c8b9a6'}/><path d={`M${x} ${y+8}v6`} stroke="#81705d" strokeWidth="2"/></g>})}</g>)}{nodes.slice(1).map((n,i)=>{const p=nodes[i];return <path key={n.day} d={`M${p.x} ${p.y} C${p.x} ${p.y+55} ${n.x} ${n.y-55} ${n.x} ${n.y}`} fill="none" stroke={n.day<=current?'#3C3E4A':'#C8B9A6'} strokeWidth="4" strokeLinecap="round" strokeDasharray={n.day<=current?undefined:'6 7'}/>})}{nodes.map(n=>{const done=dayResolved(trip,n.day),on=n.day===current;return <g key={n.day}>{on&&<circle cx={n.x} cy={n.y} r="19" fill="#c8b9a6" opacity=".8"/>}<circle cx={n.x} cy={n.y} r="12" fill={done||on?'#3c3e4a':'#f3f1ec'} stroke="#3c3e4a" strokeWidth="1.5"/><text x={n.x} y={n.y+4} fill={done||on?'white':'#3c3e4a'} fontSize="11" textAnchor="middle">{done?'✓':fa(n.day)}</text><text x={n.x} y={n.y-24} textAnchor="middle" fontSize="11" fill="#3c3e4a">روز {fa(n.day)} {on?'· جاری':done?'· تکمیل':''}</text></g>})}</svg></section>
+}
