@@ -17,6 +17,10 @@ const paths: Record<string, ReactNode> = {
       <path d="m16 8-2.5 5.5L8 16l2.5-5.5L16 8Z" />
     </>
   ),
+  "arrow-left": <path d="M20 12H4m7-7-7 7 7 7" />,
+  "map-pin": <><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></>,
+  history: <><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/><path d="M12 7v5l3 2"/></>,
+  footprints: <><ellipse cx="7" cy="7" rx="3" ry="4"/><ellipse cx="17" cy="15" rx="3" ry="4"/><path d="m5 13 3 1m8 6 3 1"/></>,
   arrow: <path d="M20 12H4m7-7-7 7 7 7" />,
   bookmark: <path d="M6 4h12v17l-6-4-6 4V4Z" />,
   heart: (
@@ -88,6 +92,16 @@ export function Icon({ name }: { name: string }) {
     </svg>
   );
 }
+const commonsPhotos:Record<string,{file:string;credit:string}>={
+ 'commons-bam':{file:'Arg-e Bam Spring 2025 01.jpg',credit:'10-shahramsalimi · CC BY-SA 4.0'},
+ 'commons-nader':{file:'موزه و آرامگاه نادر شاه افشار در شهر مشهد.jpg',credit:'Mostafameraji · CC BY 4.0'},
+ 'commons-ganjali':{file:'Ganjali Khan Complex, Kerman.jpg',credit:'Bernard Gagnon · Wikimedia Commons'},
+ 'commons-persepolis':{file:'Gate of All Nations, Persepolis, Iran.jpg',credit:'4009dayton · CC BY-SA 4.0'},
+ 'commons-golestan':{file:'The Golestan Palace.jpg',credit:'Moe Alian · CC BY-SA 4.0'},
+ 'commons-rasht':{file:'Rasht Municipality Square.jpg',credit:'Damavand2024 · CC BY-SA 4.0'},
+ 'commons-isfahan':{file:'Naqshe jahan SQ.jpg',credit:'Armindvd · CC BY-SA 4.0'},
+ 'commons-mashhad':{file:"Imam Reza's holy shrine.jpg",credit:'AronSimonEli · CC BY 4.0'},
+};
 export function Picture({
   image,
   alt = "",
@@ -97,8 +111,10 @@ export function Picture({
   alt?: string;
   className?: string;
 }) {
+  const remote=commonsPhotos[image];
+  const source=remote?'https://commons.wikimedia.org/wiki/Special:FilePath/'+encodeURIComponent(remote.file)+'?width=960':'/images/'+image+'.webp';
   return (
-    <img className={className} src={"/images/" + image + ".webp"} alt={alt} />
+    <img className={className} src={source} alt={alt} title={remote?remote.credit:undefined} onError={e=>{if(!e.currentTarget.src.endsWith('/images/catalog-culture.webp'))e.currentTarget.src='/images/catalog-culture.webp';}} />
   );
 }
 export function Action({

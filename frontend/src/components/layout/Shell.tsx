@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { brand } from "@/lib/data";
 import { useStore } from "@/lib/state";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Icon, Action } from "../ui/Primitives";
+import { LogOut } from "lucide-react";
 import styles from "./Shell.module.css";
 
 const links = [
@@ -18,7 +19,11 @@ const links = [
 export function Shell({ children }: { children: ReactNode }) {
   const section = usePathname().split("/")[1] || "home";
   const [menu, open] = useState(false);
-  const { data } = useStore();
+  const [profileOpen, setProfileOpen] = useState(false);
+  const { data, logout } = useStore();
+  const router = useRouter();
+  const profileRef = useRef<HTMLDivElement>(null);
+  useEffect(()=>{function close(e:PointerEvent){if(profileRef.current&&!profileRef.current.contains(e.target as Node))setProfileOpen(false)}document.addEventListener('pointerdown',close);return()=>document.removeEventListener('pointerdown',close)},[]);
 
   return (
     <>
@@ -29,9 +34,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <header className="top">
         <div className="wrap top-inner">
           <Link className="brand" href="/" aria-label="ره‌نگار">
-            <span>
-              <Icon name="mountain" />
-            </span>
+            <img className={styles.brandMark} src="/rahnegar-mark.svg" alt="" width={44} height={44} />
 
             <div className={styles.brandWordmark}>
               <div className={styles.brandPersian}>{brand}</div>
@@ -66,36 +69,41 @@ export function Shell({ children }: { children: ReactNode }) {
 
           <div className="row header-actions">
             {data.user ? (
-              <div className={styles.profileMenu}>
-                <Action href="/profile" secondary>
+              <div ref={profileRef} className={styles.profileMenu} onKeyDown={e=>{if(e.key==='Escape')setProfileOpen(false)}}>
+                <button type="button" className="button secondary" aria-expanded={profileOpen} aria-controls="account-menu" onClick={() => setProfileOpen(v => !v)}>
                   <Icon name="user-round" />
                   پروفایل
                   <Icon name="chevron-down" />
-                </Action>
+                </button>
 
                 <nav
-                  className={styles.profileDropdown}
+                  id="account-menu"
+                  className={`${styles.profileDropdown} ${profileOpen ? styles.dropdownOpen : ""}`}
+                  onKeyDown={e => { if (e.key === "Escape") setProfileOpen(false); }}
                   aria-label="منوی پروفایل"
                 >
-                  <Link href="/profile">
+                  <Link href="/profile?tab=account" onClick={() => setProfileOpen(false)}>
                     <Icon name="user-round" />
                     اطلاعات حساب
                   </Link>
 
-                  <Link href="/saved">
+                  <Link href="/profile?tab=saved" onClick={() => setProfileOpen(false)}>
                     <Icon name="bookmark" />
                     ذخیره‌ها
                   </Link>
 
-                  <Link href="/plans">
+                  <Link href="/profile?tab=plans" onClick={() => setProfileOpen(false)}>
                     <Icon name="map" />
-                    پلن‌کارت‌ها
+                    پلن‌کارت‌های من
                   </Link>
 
-                  <Link href="/explore">
+                  <Link href="/profile?tab=stories" onClick={() => setProfileOpen(false)}>
                     <Icon name="notebook-pen" />
-                    سفرنامه‌ها
+                    سفرنامه‌های من
                   </Link>
+                  <Link href="/history" onClick={()=>setProfileOpen(false)}><Icon name="history"/> سوابق سفر</Link>
+                  {data.active&&<Link href="/active-trip" onClick={()=>setProfileOpen(false)}><Icon name="compass"/> ادامه سفر جاری</Link>}
+                  <button type="button" className={styles.logoutButton} onClick={()=>{setProfileOpen(false);open(false);logout();router.replace('/auth?mode=login');}}><LogOut size={18}/> خروج از حساب کاربری</button>
                 </nav>
               </div>
             ) : (
@@ -127,14 +135,12 @@ export function Shell({ children }: { children: ReactNode }) {
               href="/"
               aria-label="ره‌نگار"
             >
-              <span className={styles.footerBrandIcon}>
-                <Icon name="mountain" />
-              </span>
+              <img className={styles.brandMark} src="/rahnegar-mark.svg" alt="" width={44} height={44} />
 
-              <span className={styles.brandWordmark}>
-                <span className={styles.brandPersian}>{brand}</span>
-                <span className={styles.brandEnglish}>rahnegar</span>
-              </span>
+              <div className={styles.brandWordmark}>
+                <div className={styles.brandPersian}>{brand}</div>
+                <div className={styles.brandEnglish}>rahnegar</div>
+              </div>
             </Link>
 
             <p className={styles.footerDescription}>

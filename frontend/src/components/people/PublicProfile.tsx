@@ -10,7 +10,7 @@ import styles from './PublicProfile.module.css';
 
 export function PublicProfile({ name }: { name: string }) {
   const { data, ready } = useStore();
-  const normalizedName = decodeURIComponent(name).trim();
+  const normalizedName = name.trim();
   const profileUser = data.user?.name === normalizedName || data.user?.username === normalizedName
     ? data.user
     : null;
@@ -18,11 +18,11 @@ export function PublicProfile({ name }: { name: string }) {
   const authoredStories = useMemo(() => {
     const combined = [...data.published, ...sampleStories];
     return combined.filter((story, index, list) =>
-      story.author === normalizedName &&
+      (story.author === normalizedName || story.author === profileUser?.name) &&
       story.status !== 'draft' &&
       list.findIndex(item => item.id === story.id) === index
     );
-  }, [data.published, normalizedName]);
+  }, [data.published, normalizedName, profileUser?.name]);
 
   const authoredPlans = publicPlans(authoredStories);
 

@@ -42,7 +42,7 @@ export function Home() {
             <em>از اینجا شروع می‌شه!</em>
           </h1>
           <p className={styles.heroDescription}>
-            مکان‌های تازه کشف کن، تجربه‌های متفاوت بساز و با کمک رهنگار، سفر
+            مکان‌های تازه کشف کن، تجربه‌های متفاوت بساز و با کمک ره‌نگار، سفر
             بعدی‌ات رو هوشمندانه برنامه‌ریزی کن.
           </p>
           <Action href="/ai-suggest">
@@ -58,7 +58,7 @@ export function Home() {
               <Sparkles size={19} strokeWidth={1.5} />
               <span />
             </span>
-            <h2 id="journey-title">مسیر ماجراجویی با رهنگار</h2>
+            <h2 id="journey-title">مسیر ماجراجویی با ره‌نگار</h2>
             <p>از انتخاب مقصد تا ثبت خاطرات، همراهت هستیم.</p>
           </header>
           <div className={styles.journeyCard}>
@@ -66,7 +66,7 @@ export function Home() {
               {
                 n: 1,
                 title: "ثبت‌نام کن",
-                desc: "به جمع رهنگاری‌ها بپیوند",
+                desc: "به جمع ره‌نگاری‌ها بپیوند",
                 href: "/auth",
                 Icon: UserRoundPlus,
               },
@@ -74,20 +74,20 @@ export function Home() {
                 n: 2,
                 title: "مقصدت رو انتخاب کن",
                 desc: "مقصد و زمان سفرت رو مشخص کن",
-                href: "/places",
+                href: "/builder",
                 Icon: MapPin,
               },
               {
                 n: 3,
                 title: "جزئیات رو تعیین کن",
-                desc: "سبک سفر و بودجه‌ات رو انتخاب کن",
+                desc: "سبک سفر و سطح هزینه رو انتخاب کن",
                 href: "/builder",
                 Icon: SlidersHorizontal,
               },
               {
                 n: 4,
                 title: "پیشنهادات رو ببین",
-                desc: "پلان پیشنهادی رهنگار رو دریافت کن",
+                desc: "پلن پیشنهادی ره‌نگار رو دریافت کن",
                 href: "/ai-suggest",
                 Icon: Sparkles,
               },
@@ -95,20 +95,21 @@ export function Home() {
                 n: 5,
                 title: "آماده سفر شو",
                 desc: "پلنت رو تغییر بده و به سفر برو",
-                href: "/active-trip",
+                href: "/panel/plancards",
                 Icon: Footprints,
               },
               {
                 n: 6,
                 title: "تجربیات رو به اشتراک بذار",
-                desc: "سفرنامه بساز و امتیاز بگیر",
+                desc: "خاطرات سفرت رو منتشر کن",
                 href: "/explore",
                 Icon: Trophy,
               },
             ].map(({ n, title, desc, href, Icon: StepIcon }) => (
               <Link className={styles.journeyStep} href={href} key={n}>
                 <span className={styles.journeyIcon}>
-                  <StepIcon size={25} strokeWidth={1.55} />
+                  <StepIcon size={27} strokeWidth={1.55} />
+                  <span className={styles.journeyNumber}>{fa(n)}</span>
                 </span>
                 <strong>{title}</strong>
                 <span className={styles.journeyDescription}>{desc}</span>
@@ -182,6 +183,7 @@ export function Home() {
             ))}
           </div>
         </Section>
+        <p style={{fontSize:".75rem",marginBlock:"1rem"}}><a href="/image-credits.txt" target="_blank" rel="noreferrer">منابع و مجوز تصاویر</a></p>
       </div>
     </>
   );
