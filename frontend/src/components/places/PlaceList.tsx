@@ -35,7 +35,7 @@ export function PlaceList() {
   const [category, setCategory] = useState('همه');
   const [province, setProvince] = useState('همه استان‌ها');
   const [cityId, setCityId] = useState('');
-  const [budget, setBudget] = useState('همه');
+  const [budget, setBudget] = useState('همه سطوح مالی');
   const [insideCity, setInsideCity] = useState('');
   const [sortByRating, setSortByRating] = useState(false);
 
@@ -99,7 +99,7 @@ export function PlaceList() {
           province_id: selectedProvince?.province_id,
           city_id: selectedCity?.city_id,
           category_id: selectedCategory?.category_id,
-          budget_level: budget === 'همه' ? undefined : budgetValues[budget],
+          budget_level: budget === 'همه سطوح مالی' ? undefined : budgetValues[budget],
           inside_city:
             insideCity === '' ? undefined : insideCity === 'true',
           sort_by: sortByRating ? 'rating' : 'newest',
@@ -177,7 +177,7 @@ export function PlaceList() {
           (province === 'همه استان‌ها' || place.region === province) &&
           (!cityId || place.city === sampleCity) &&
           (
-            budget === 'همه' ||
+            budget === 'همه سطوح مالی' ||
             place.financialLevel === budget ||
             place.financialLevel === 'بدون سطح هزینه' ||
             place.financialLevel === 'ثبت نشده'
@@ -199,7 +199,7 @@ export function PlaceList() {
     setCategory('همه');
     setProvince('همه استان‌ها');
     setCityId('');
-    setBudget('همه');
+    setBudget('همه سطوح مالی');
     setInsideCity('');
     setSortByRating(false);
   }
@@ -252,7 +252,7 @@ export function PlaceList() {
           value={budget}
           onChange={(event) => setBudget(event.target.value)}
         >
-          <Options values={['همه', 'اقتصادی', 'معمولی', 'لوکس']} />
+          <Options values={['همه سطوح مالی', 'اقتصادی', 'معمولی', 'لوکس']} />
         </select>
 
         <select

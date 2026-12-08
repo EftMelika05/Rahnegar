@@ -98,6 +98,7 @@ export function PlaceDetail({ place: p }: { place: PlaceWithApiData }) {
 
   const themes = p.themes || [];
   const reviewCount = p.reviewCount ?? p.reviews?.length ?? 0;
+  const ratingCount = p.ratingCount ?? 0;
 
   return (
     <div className={`wrap page ${s.root}`}>

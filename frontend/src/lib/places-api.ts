@@ -78,6 +78,7 @@ export type ApiPlaceRow = {
   cover_image?: string | null;
   average_rating: number | string | null;
   review_count: number;
+  rating_count?: number;
   images?: ApiPlaceImage[];
   amenities?: ApiAmenity[];
   themes?: ApiTheme[];
@@ -115,6 +116,7 @@ export type PlaceWithApiData = BasePlace & {
   themes?: string[];
   reviews?: PlaceReview[];
   reviewCount?: number;
+  ratingCount?: number;
 };
 
 export type PlaceListParams = {
@@ -204,6 +206,7 @@ export function mapApiPlace(row: ApiPlaceRow): PlaceWithApiData {
     themes: (row.themes || []).map((theme) => theme.title),
     reviews,
     reviewCount: Number(row.review_count || 0),
+    ratingCount: Number(row.rating_count || 0),
   } as PlaceWithApiData;
 }
 

@@ -204,7 +204,12 @@ def get_places(request):
                 SELECT COUNT(*)
                 FROM reviews r
                 WHERE r.place_id = p.place_id
-            ) AS review_count
+            ) AS review_count,
+            (
+                SELECT COUNT(r.rating)
+                FROM reviews r
+                WHERE r.place_id = p.place_id
+            ) AS rating_count
         FROM places p
         JOIN cities c ON c.city_id = p.city_id
         JOIN provinces pr ON pr.province_id = c.province_id
@@ -252,7 +257,12 @@ def get_place_detail(request, place_id):
                 SELECT COUNT(*)
                 FROM reviews r
                 WHERE r.place_id = p.place_id
-            ) AS review_count
+            ) AS review_count,
+            (
+                SELECT COUNT(r.rating)
+                FROM reviews r
+                WHERE r.place_id = p.place_id
+            ) AS rating_count
         FROM places p
         JOIN cities c ON c.city_id = p.city_id
         JOIN provinces pr ON pr.province_id = c.province_id
