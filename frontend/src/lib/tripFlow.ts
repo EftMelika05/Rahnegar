@@ -22,3 +22,5 @@ export function completeTrip(t:Trip,author:string,makeId:()=>string,now=new Date
  const journal=t.plan.activities.filter(a=>t.done.includes(a.id)||t.memories?.[a.id]?.text?.trim()||t.memories?.[a.id]?.photo).map(a=>({day:a.day,title:a.title,text:t.memories?.[a.id]?.text||'',photo:t.memories?.[a.id]?.photo}));
  return {trip:{...t,finished:now,currentDay:currentDay(t)},story:{id:makeId(),createdAt:now,status:'draft',title:t.plan.title,city:t.plan.city,author,image:t.plan.image,body:journal.map(a=>`روز ${a.day.toLocaleString('fa-IR')} · ${a.title}\n${a.text}`).join('\n\n')||'خاطرات سفر من',likes:0,trip:t.id,journal,plan:clonePlan(t.plan,false,makeId)}};
 }
+
+export function visitedPlaceIds(t:Trip):string[]{return [...new Set(t.plan.activities.filter(a=>t.done.includes(a.id)&&a.place).map(a=>a.place!))];}
