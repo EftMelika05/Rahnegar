@@ -31,3 +31,16 @@ Thumbs.db
 .idea/
 
 venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual Environment
+venv/
+.venv/
+
+# Django
+*.log
+db.sqlite3
