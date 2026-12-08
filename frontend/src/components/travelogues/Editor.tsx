@@ -4,6 +4,7 @@ import { useState } from "react";
 import { places, type Story } from "@/lib/data";
 import { put, useStore } from "@/lib/state";
 import { Action, Empty, Heading, Icon, Picture } from "@/components/ui";
+import st from './EditorPhotos.module.css';
 
 export function Editor() {
   const params = useSearchParams(),
@@ -36,7 +37,16 @@ function StoryForm({ previous }: { previous: Story }) {
     [body, B] = useState(previous?.body || ""),
     [image, P] = useState(previous?.image || "masal"),
     [place, S] = useState(previous?.place || ""),
-    [preview, V] = useState(false);
+    [preview, V] = useState(false),
+    [photos, setPhotos] = useState<string[]>(previous.photos || []),
+    [journal, setJournal] = useState<NonNullable<Story['journal']>>(previous.journal || []);
+  function readPhoto(file: File | undefined, apply: (url:string)=>void) {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return notice('لطفاً یک فایل تصویری انتخاب کن.');
+    if (file.size > 300000) return notice('حجم هر عکس باید کمتر از ۳۰۰ کیلوبایت باشد.');
+    const reader = new FileReader(); reader.onload = () => apply(String(reader.result)); reader.onerror = () => notice('خواندن تصویر ناموفق بود.'); reader.readAsDataURL(file);
+  }
+  function patchJournal(index:number, photo?:string){setJournal(old=>old.map((j,i)=>i===index?{...j,photo}:j));}
   function uploadCover(file: File | null) {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
@@ -59,6 +69,8 @@ function StoryForm({ previous }: { previous: Story }) {
       city: city.trim(),
       body: body.trim(),
       image,
+      photos,
+      journal,
       place: place || undefined,
       status,
       publishedAt:
@@ -106,6 +118,8 @@ function StoryForm({ previous }: { previous: Story }) {
       author: previous?.author || data.user?.name || "مسافر ره‌نگار",
       body: body.trim(),
       image,
+      photos,
+      journal,
       likes: previous?.likes || 0,
       place: place || undefined,
       trip: previous.trip,
@@ -203,6 +217,12 @@ function StoryForm({ previous }: { previous: Story }) {
               maxLength={10000}
             />
           </label>
+          <section className={st.gallery} aria-label="ویرایش تصاویر سفرنامه">
+            <h2>آلبوم سفر</h2><p>عکس‌های سفرنامه را پیش از انتشار اضافه، حذف یا جایگزین کن.</p>
+            <label className={st.upload}>افزودن عکس<input type="file" accept="image/*" disabled={photos.length>=6} onChange={e=>{readPhoto(e.currentTarget.files?.[0],url=>setPhotos(old=>old.length<6?[...old,url]:old));e.currentTarget.value='';}}/></label><small>حداکثر ۶ عکس آلبوم، هر عکس تا ۳۰۰ کیلوبایت.</small>
+            <div className={st.grid}>{photos.map((url,i)=><div className={st.tile} key={i}>{url.startsWith('data:')?<img src={url} alt={'عکس آلبوم '+(i+1)}/>:<Picture image={url}/>}<label>جایگزینی<input type="file" accept="image/*" onChange={e=>readPhoto(e.currentTarget.files?.[0],next=>setPhotos(old=>old.map((x,j)=>j===i?next:x)))}/></label><button type="button" className="button secondary" onClick={()=>setPhotos(old=>old.filter((_,j)=>j!==i))}>حذف عکس</button></div>)}</div>
+            {journal.length>0&&<><h3>تصاویر خاطرات روزانه</h3><div className={st.grid}>{journal.map((entry,i)=><div key={i} className={st.tile}><strong>{entry.title}</strong>{entry.photo&&(entry.photo.startsWith('data:')?<img src={entry.photo} alt={entry.title}/>:<Picture image={entry.photo}/>)}<label>{entry.photo?'جایگزینی عکس':'افزودن عکس'}<input type="file" accept="image/*" onChange={e=>readPhoto(e.currentTarget.files?.[0],url=>patchJournal(i,url))}/></label>{entry.photo&&<button type="button" className="button secondary" onClick={()=>patchJournal(i)}>حذف عکس</button>}</div>)}</div></>}
+          </section>
           <div className="row">
             <button className="button">
               {previous.status === "published"

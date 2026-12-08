@@ -9,3 +9,5 @@ export function monthLength(y:number,m:number){return m<=6?31:m<=11?30:fromJalal
 export function formatDate(value?:string){if(!value)return '—';const d=new Date(value.length===10?value+'T12:00:00Z':value);return Number.isFinite(d.getTime())?displayFormatter.format(d):'—';}
 export function todayISO(){const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());return ['year','month','day'].map(k=>p.find(x=>x.type===k)?.value).join('-');}
 export function addDays(iso:string,n:number){return new Date(Date.parse(iso+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);}
+
+export function dateRangeFromStart(start:string,days:number){return {start,end:addDays(start,Math.max(1,Math.trunc(days))-1)};}
