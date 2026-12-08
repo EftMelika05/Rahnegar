@@ -24,8 +24,8 @@ def register(request):
     first_name = data.get("first_name", "").strip()
     last_name = data.get("last_name", "").strip()
 
-    email = data.get("email", "").strip().lower() or None
-    mobile = data.get("mobile", "").strip() or None
+    email = (data.get("email") or "").strip().lower() or None
+    mobile = (data.get("mobile") or "").strip() or None
 
     password = data.get("password", "")
     confirm_password = data.get("confirm_password", "")

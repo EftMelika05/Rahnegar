@@ -27,10 +27,12 @@ def update_profile(request):
             status=400
         )
 
-    username = data.get("username", "").strip()
-    first_name = data.get("first_name", "").strip()
-    last_name = data.get("last_name", "").strip()
-    biography = data.get("biography", "").strip() or None
+    username = (data.get("username") or "").strip()
+    first_name = (data.get("first_name") or "").strip()
+    last_name = (data.get("last_name") or "").strip()
+    email = (data.get("email") or "").strip().lower() or None
+    mobile = (data.get("mobile") or "").strip() or None
+    biography = (data.get("biography") or "").strip() or None
 
     # 3. اعتبارسنجی اطلاعات
     if not all([username, first_name, last_name]):
@@ -54,37 +56,88 @@ def update_profile(request):
             status=400
         )
 
+    if email and len(email) > 254:
+        return JsonResponse(
+            {"success": False, "message": "ایمیل بیش از حد طولانی است."},
+            status=400
+        )
+
+    if mobile and (
+        len(mobile) != 11 or
+        not mobile.isdigit() or
+        not mobile.startswith("09")
+    ):
+        return JsonResponse(
+            {"success": False, "message": "شماره موبایل باید ۱۱ رقم و با ۰۹ شروع شود."},
+            status=400
+        )
+
+    # 4. بررسی اینکه حداقل یکی از ایمیل یا موبایل وجود داشته باشد
+    if not email and not mobile:
+        return JsonResponse(
+            {
+                "success": False,
+                "message": "حداقل یکی از ایمیل یا شماره موبایل باید وارد شود."
+            },
+            status=400
+        )
+
     try:
         with transaction.atomic():
             with connection.cursor() as cursor:
 
-                # 4. بررسی تکراری نبودن نام کاربری
+                # 5. بررسی تکراری نبودن اطلاعات
                 cursor.execute(
                     """
-                    SELECT user_id
+                    SELECT user_id, username, email, mobile
                     FROM users
-                    WHERE LOWER(username) = LOWER(%s)
-                      AND user_id != %s
+                    WHERE user_id != %s
+                      AND (
+                          LOWER(username) = LOWER(%s)
+                          OR (
+                              %s IS NOT NULL
+                              AND LOWER(email) = LOWER(%s)
+                          )
+                          OR (
+                              %s IS NOT NULL
+                              AND mobile = %s
+                          )
+                      )
                     """,
-                    [username, user_id]
+                    [
+                        user_id,
+                        username,
+                        email, email,
+                        mobile, mobile
+                    ]
                 )
 
-                if cursor.fetchone():
+                existing_user = cursor.fetchone()
+
+                if existing_user:
+                    if existing_user[1].lower() == username.lower():
+                        message = "این نام کاربری قبلاً استفاده شده است."
+
+                    elif email and existing_user[2] and existing_user[2].lower() == email:
+                        message = "این ایمیل قبلاً ثبت شده است."
+
+                    else:
+                        message = "این شماره موبایل قبلاً ثبت شده است."
+
                     return JsonResponse(
-                        {
-                            "success": False,
-                            "message": "این نام کاربری قبلاً استفاده شده است."
-                        },
+                        {"success": False, "message": message},
                         status=409
                     )
 
-                # 5. به‌روزرسانی اطلاعات کاربر
+                # 6. به‌روزرسانی اطلاعات پروفایل
                 cursor.execute(
                     """
                     UPDATE users
                     SET username = %s,
                         first_name = %s,
                         last_name = %s,
+                        email = %s,
+                        mobile = %s,
                         biography = %s,
                         updated_at = CURRENT_TIMESTAMP
                     WHERE user_id = %s
@@ -95,6 +148,8 @@ def update_profile(request):
                         username,
                         first_name,
                         last_name,
+                        email,
+                        mobile,
                         biography,
                         user_id
                     ]
@@ -113,7 +168,7 @@ def update_profile(request):
                         status=404
                     )
 
-        # 6. پاسخ موفقیت‌آمیز
+        # 7. پاسخ موفقیت‌آمیز
         return JsonResponse(
             {
                 "success": True,
@@ -122,11 +177,13 @@ def update_profile(request):
             status=200
         )
 
-    except IntegrityError:
+    except IntegrityError as e:
+
+        print("DATABASE INTEGRITY ERROR:", e)
         return JsonResponse(
-            {
-                "success": False,
-                "message": "اطلاعات واردشده تکراری یا نامعتبر است."
-            },
-            status=409
+          {
+              "success": False,
+              "message": str(e)
+          },
+          status=409
         )

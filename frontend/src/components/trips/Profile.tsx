@@ -1,208 +1,820 @@
-'use client';
-import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Bookmark, MapPin, NotebookPen, Plus, UserRound, CheckCircle2, PlayCircle, Pencil, CalendarDays, Camera, Mail, Phone, LockKeyhole, AtSign, Save, X, LogOut } from 'lucide-react';
-import { fa, places, plans, stories, type Plan, type Story } from '@/lib/data';
-import { useStore } from '@/lib/state';
-import { Action, Empty, Heading, PlaceCard, PlanCard, StoryCard, Picture } from '@/components/ui';
-import { formatDate } from '@/lib/jalali';
-import { publicPlans } from '@/lib/planner';
-import s from './Profile.module.css';
+"use client";
+
+import Link from "next/link";
+import { useState, type ReactNode } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  ArrowLeft,
+  Bookmark,
+  MapPin,
+  NotebookPen,
+  UserRound,
+  CheckCircle2,
+  PlayCircle,
+  Pencil,
+  CalendarDays,
+  Camera,
+  Mail,
+  Phone,
+  LockKeyhole,
+  AtSign,
+  Save,
+  X,
+  LogOut,
+} from "lucide-react";
+
+import { fa, places, plans, stories, type Plan, type Story } from "@/lib/data";
+
+import { useStore } from "@/lib/state";
+import {
+  Action,
+  Empty,
+  PlaceCard,
+  PlanCard,
+  StoryCard,
+  Picture,
+} from "@/components/ui";
+
+import { formatDate } from "@/lib/jalali";
+import { publicPlans } from "@/lib/planner";
+import s from "./Profile.module.css";
 
 const mainTabs = [
-  { id: 'account', label: 'اطلاعات حساب', icon: UserRound },
-  { id: 'saved', label: 'ذخیره‌ها', icon: Bookmark },
-  { id: 'plans', label: 'پلن‌کارت‌ها', icon: CalendarDays },
-  { id: 'stories', label: 'سفرنامه‌ها', icon: NotebookPen },
+  { id: "account", label: "اطلاعات حساب", icon: UserRound },
+  { id: "saved", label: "ذخیره‌ها", icon: Bookmark },
+  { id: "plans", label: "پلن‌کارت‌ها", icon: CalendarDays },
+  { id: "stories", label: "سفرنامه‌ها", icon: NotebookPen },
 ] as const;
+
+// دریافت CSRF Token
+async function getCsrfToken(): Promise<string> {
+  const response = await fetch("/backend-api/accounts/csrf/", {
+    method: "GET",
+    credentials: "include",
+  });
+
+  const result = await response.json();
+
+  if (!response.ok || !result.csrfToken) {
+    throw new Error("دریافت اطلاعات امنیتی از سرور ناموفق بود.");
+  }
+
+  return result.csrfToken;
+}
 
 export function Profile() {
   const { data, ready, update, notice, logout } = useStore();
+
   const router = useRouter();
   const params = useSearchParams();
-  const tab = mainTabs.find(t => t.id === params.get('tab'))?.id || 'account';
-  const setTab = (id: (typeof mainTabs)[number]['id']) => { setAccountEditing(false); router.replace('/profile?tab=' + id, {scroll:false}); };
-  const [planTab, setPlanTab] = useState<'active' | 'finished'>('active');
+
+  const tab = mainTabs.find((t) => t.id === params.get("tab"))?.id || "account";
+
+  const [planTab, setPlanTab] = useState<"active" | "finished">("active");
   const [accountEditing, setAccountEditing] = useState(false);
-  const savedPlaces = places.filter(p => data.saved.includes(`place:${p.id}`));
-  const savedPlans = [...plans, ...publicPlans(data.published), ...data.custom]
-    .filter((p, i, list) => data.saved.includes(`plan:${p.id}`) && list.findIndex(x => x.id === p.id) === i);
-  const savedStories = [...data.published, ...stories]
-    .filter((story, i, list) => data.saved.includes(`story:${story.id}`) && list.findIndex(x => x.id === story.id) === i);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+
+  const setTab = (id: (typeof mainTabs)[number]["id"]) => {
+    setAccountEditing(false);
+    router.replace("/profile?tab=" + id, { scroll: false });
+  };
+
+  // ذخیره‌ها
+  const savedPlaces = places.filter((p) =>
+    data.saved.includes(`place:${p.id}`),
+  );
+
+  const savedPlans = [
+    ...plans,
+    ...publicPlans(data.published),
+    ...data.custom,
+  ].filter(
+    (p, i, list) =>
+      data.saved.includes(`plan:${p.id}`) &&
+      list.findIndex((x) => x.id === p.id) === i,
+  );
+
+  const savedStories = [...data.published, ...stories].filter(
+    (story, i, list) =>
+      data.saved.includes(`story:${story.id}`) &&
+      list.findIndex((x) => x.id === story.id) === i,
+  );
+
   const activePlan = data.active?.plan ? [data.active.plan] : [];
-  const finishedTrips = data.history.filter(t => !!t.finished).sort((a,b)=>(b.finished||'').localeCompare(a.finished||''));
+
+  const finishedTrips = data.history
+    .filter((t) => !!t.finished)
+    .sort((a, b) => (b.finished || "").localeCompare(a.finished || ""));
+
   const authoredStories = data.published;
   const drafts = data.drafts;
 
-  const scrollRow = <T,>(items: T[], render: (item: T) => ReactNode, empty: string) =>
-    items.length ? <div className={s.horizontalRow}>{items.map((item, index) => <div className={s.horizontalCard} key={(item as any).id || index}>{render(item)}</div>)}</div> : <div className={s.rowEmpty}>{empty}</div>;
+  const scrollRow = <T,>(
+    items: T[],
+    render: (item: T) => ReactNode,
+    empty: string,
+  ) =>
+    items.length ? (
+      <div className={s.horizontalRow}>
+        {items.map((item, index) => (
+          <div className={s.horizontalCard} key={(item as any).id || index}>
+            {render(item)}
+          </div>
+        ))}
+      </div>
+    ) : (
+      <div className={s.rowEmpty}>{empty}</div>
+    );
+
+  // آپلود عکس پروفایل
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+
+    if (!file) return;
+
+    // بررسی فرمت فایل
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+
+    if (!allowedTypes.includes(file.type)) {
+      notice("فقط تصاویر JPG، PNG و WEBP مجاز هستند.");
+      input.value = "";
+      return;
+    }
+
+    // بررسی حجم فایل (حداکثر 5 مگابایت)
+    if (file.size > 5 * 1024 * 1024) {
+      notice("حجم عکس نباید بیشتر از ۵ مگابایت باشد.");
+      input.value = "";
+      return;
+    }
+
+    try {
+      setUploadingImage(true);
+
+      // دریافت CSRF Token
+      const csrfToken = await getCsrfToken();
+
+      // آماده‌سازی فایل برای ارسال
+      const formData = new FormData();
+      formData.append("profile_image", file);
+
+      // ارسال تصویر به بک‌اند
+      const response = await fetch(
+        "/backend-api/accounts/profile/upload-image/",
+        {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "X-CSRFToken": csrfToken,
+          },
+          body: formData,
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || "آپلود تصویر پروفایل ناموفق بود.");
+      }
+
+      // به‌روزرسانی عکس در اطلاعات محلی
+      const user = {
+        ...data.user!,
+        avatar: result.profile_image_url,
+      };
+
+      if (sessionStorage.getItem("gashta-session-only")) {
+        sessionStorage.setItem("gashta-user", JSON.stringify(user));
+      }
+
+      update((d) => ({
+        ...d,
+        user,
+      }));
+
+      notice(result.message || "تصویر پروفایل با موفقیت تغییر کرد.");
+    } catch (error) {
+      console.error("Profile image upload error:", error);
+
+      notice(error instanceof Error ? error.message : "خطا در ارتباط با سرور.");
+    } finally {
+      setUploadingImage(false);
+      input.value = "";
+    }
+  };
+
+  // ذخیره اطلاعات حساب
+  const handleProfileSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+
+    if (savingProfile) return;
+
+    const f = new FormData(e.currentTarget);
+
+    const firstName = String(f.get("first_name") || "").trim();
+    const lastName = String(f.get("last_name") || "").trim();
+    const username = String(f.get("username") || "").trim();
+    const email = String(f.get("email") || "").trim();
+    const mobile = String(f.get("mobile") || "").trim();
+    const bio = String(f.get("bio") || "").trim();
+
+    // بررسی فیلدهای الزامی
+    if (!firstName || !lastName || !username) {
+      notice("نام، نام خانوادگی و نام کاربری الزامی هستند.");
+      return;
+    }
+
+    try {
+      setSavingProfile(true);
+
+      // دریافت CSRF Token
+      const csrfToken = await getCsrfToken();
+
+      // ارسال اطلاعات به بک‌اند
+      const response = await fetch("/backend-api/accounts/profile/update/", {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": csrfToken,
+        },
+        body: JSON.stringify({
+          username,
+          first_name: firstName,
+          last_name: lastName,
+          email: email || null,
+          mobile: mobile || null,
+          biography: bio,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        console.log("Update profile error:", result);
+        throw new Error(result.message || "ویرایش اطلاعات ناموفق بود.");
+      }
+
+      // به‌روزرسانی اطلاعات محلی بعد از موفقیت بک‌اند
+      const user = {
+        ...data.user!,
+        name: `${firstName} ${lastName}`,
+        username,
+        email,
+        mobile,
+        bio,
+        contact: email || mobile || data.user!.contact,
+      };
+
+      if (sessionStorage.getItem("gashta-session-only")) {
+        sessionStorage.setItem("gashta-user", JSON.stringify(user));
+      }
+
+      update((d) => ({
+        ...d,
+        user,
+      }));
+
+      setAccountEditing(false);
+
+      notice(result.message || "اطلاعات حساب با موفقیت ذخیره شد.");
+    } catch (error) {
+      console.error("Profile update error:", error);
+
+      notice(error instanceof Error ? error.message : "خطا در ارتباط با سرور.");
+    } finally {
+      setSavingProfile(false);
+    }
+  };
 
   return (
     <div className={`wrap page ${s.profile}`} dir="rtl">
       <section className={s.hero}>
         <div className={s.heroContent}>
           <span className={s.heroEyebrow}>دفتر شخصی مسافر · ره‌نگار</span>
-          <h1>{data.user?.name || 'پروفایل مسافر'}</h1>
-          <p>{data.user?.bio || 'مسیرهای من، خاطرات من و مقصدهای آینده.'}</p>
-          {data.user ? <div className={s.heroActions}><Link href="/panel/plancards">مدیریت پلن‌ها <ArrowLeft size={16}/></Link><Link href="/history">سوابق سفر</Link></div> : <Action href="/auth">ورود / ثبت‌نام</Action>}
+
+          <h1>{data.user?.name || "پروفایل مسافر"}</h1>
+
+          <p>{data.user?.bio || "مسیرهای من، خاطرات من و مقصدهای آینده."}</p>
+
+          {data.user ? (
+            <div className={s.heroActions}>
+              <Link href="/panel/plancards">
+                مدیریت پلن‌ها <ArrowLeft size={16} />
+              </Link>
+
+              <Link href="/history">سوابق سفر</Link>
+            </div>
+          ) : (
+            <Action href="/auth">ورود / ثبت‌نام</Action>
+          )}
         </div>
-        {data.user?.avatar ? <img className={s.heroAvatar} src={data.user.avatar} alt="تصویر حساب"/> : <span className={s.heroAvatar}><UserRound size={42}/></span>}
+
+        {data.user?.avatar ? (
+          <img
+            className={s.heroAvatar}
+            src={data.user.avatar}
+            alt="تصویر حساب"
+          />
+        ) : (
+          <span className={s.heroAvatar}>
+            <UserRound size={42} />
+          </span>
+        )}
       </section>
-      {data.user && <div className={s.stats}>{[[data.custom.length,'پلن شخصی'],[data.history.filter(t=>t.finished).length,'سفر پایان‌یافته'],[authoredStories.length,'سفرنامه منتشرشده'],[data.saved.length,'ذخیره‌ها']].map(([value,label])=><div key={label}><strong>{fa(Number(value))}</strong><span>{label}</span></div>)}</div>}
 
-      {data.user && <nav className={s.mainTabs} aria-label="بخش‌های پروفایل">
-        {mainTabs.map(({ id, label, icon: Icon }) => (
-          <button key={id} className={tab === id ? s.selectedTab : ''} aria-pressed={tab === id} onClick={() => setTab(id)}>
-            <Icon size={18} strokeWidth={1.8} /> <span>{label}</span>
-          </button>
-        ))}
-      </nav>}
+      {data.user && (
+        <div className={s.stats}>
+          {[
+            [data.custom.length, "پلن شخصی"],
+            [data.history.filter((t) => t.finished).length, "سفر پایان‌یافته"],
+            [authoredStories.length, "سفرنامه منتشرشده"],
+            [data.saved.length, "ذخیره‌ها"],
+          ].map(([value, label]) => (
+            <div key={label}>
+              <strong>{fa(Number(value))}</strong>
+              <span>{label}</span>
+            </div>
+          ))}
+        </div>
+      )}
 
-      {!ready ? <Empty>در حال بارگذاری اطلاعات پروفایل…</Empty> : !data.user ? <Empty>برای مشاهده دفتر شخصی، وارد حساب کاربری شو.</Empty> : (
+      {data.user && (
+        <nav className={s.mainTabs} aria-label="بخش‌های پروفایل">
+          {mainTabs.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              className={tab === id ? s.selectedTab : ""}
+              aria-pressed={tab === id}
+              onClick={() => setTab(id)}
+            >
+              <Icon size={18} strokeWidth={1.8} />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
+      )}
+
+      {!ready ? (
+        <Empty>در حال بارگذاری اطلاعات پروفایل…</Empty>
+      ) : !data.user ? (
+        <Empty>برای مشاهده دفتر شخصی، وارد حساب کاربری شو.</Empty>
+      ) : (
         <>
-          {tab === 'account' && (
+          {tab === "account" && (
             <section className={s.accountSection}>
-              {data.user ? (
-                <>
-                  <div className={s.accountTop}>
-                    <div className={s.accountIntro}>
-                      <div className={s.avatarWrap}>
-                        {data.user.avatar
-                          ? <img className={s.profileAvatar} src={data.user.avatar} alt="عکس پروفایل" />
-                          : <span className={s.accountAvatar}><UserRound size={28}/></span>}
-                        {accountEditing && (
-                          <label className={s.avatarChange} title="تغییر عکس پروفایل">
-                            <Camera size={16}/>
-                            <input type="file" accept="image/*" aria-label="انتخاب عکس پروفایل" onChange={e => {
-                              const file = e.currentTarget.files?.[0];
-                              if (!file) return;
-                              if (!file.type.startsWith('image/')) { notice('لطفاً یک فایل تصویری انتخاب کن.'); return; }
-                              if (file.size > 3 * 1024 * 1024) { notice('حجم عکس باید کمتر از ۳ مگابایت باشد.'); return; }
-                              const reader = new FileReader();
-                              reader.onload = () => {
-                                const user = {...data.user!, avatar: String(reader.result)};
-                                if (sessionStorage.getItem('gashta-session-only')) sessionStorage.setItem('gashta-user', JSON.stringify(user));
-                                update(d => ({...d, user}));
-                                notice('عکس پروفایل تغییر کرد.');
-                              };
-                              reader.readAsDataURL(file);
-                            }}/>
-                          </label>
-                        )}
-                      </div>
-                      <div>
-                        <h2>اطلاعات حساب</h2>
-                        <p>اطلاعات شخصی و راه‌های ارتباطی حسابت را مدیریت کن.</p>
-                      </div>
+              <div>
+                <div className={s.accountTop}>
+                  <div className={s.accountIntro}>
+                    <div className={s.avatarWrap}>
+                      {data.user.avatar ? (
+                        <img
+                          className={s.profileAvatar}
+                          src={data.user.avatar}
+                          alt="عکس پروفایل"
+                        />
+                      ) : (
+                        <span className={s.accountAvatar}>
+                          <UserRound size={28} />
+                        </span>
+                      )}
+
+                      {accountEditing && (
+                        <label
+                          className={s.avatarChange}
+                          title="تغییر عکس پروفایل"
+                        >
+                          {uploadingImage ? (
+                            <span>...</span>
+                          ) : (
+                            <Camera size={16} />
+                          )}
+
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            aria-label="انتخاب عکس پروفایل"
+                            disabled={uploadingImage}
+                            onChange={handleImageUpload}
+                          />
+                        </label>
+                      )}
                     </div>
-                    {!accountEditing ? (
-                      <button type="button" className={s.editAccountButton} onClick={() => setAccountEditing(true)}><Pencil size={16}/> ویرایش اطلاعات</button>
-                    ) : (
-                      <span className={s.editingHint}>حالت ویرایش</span>
-                    )}
+
+                    <div>
+                      <h2>اطلاعات حساب</h2>
+                      <p>اطلاعات شخصی و راه‌های ارتباطی حسابت را مدیریت کن.</p>
+                    </div>
                   </div>
 
-                  <form key={accountEditing ? 'account-edit' : 'account-view'} className={s.accountDetails} onSubmit={e => {
-                    e.preventDefault();
-                    const f = new FormData(e.currentTarget);
-                    const name = String(f.get('name') || '').trim();
-                    const bio = String(f.get('bio') || '').trim();
-                    const username = String(f.get('username') || '').trim();
-                    const email = String(f.get('email') || '').trim();
-                    const mobile = String(f.get('mobile') || '').trim();
-                    if (!name) { notice('نام و نام خانوادگی را وارد کن.'); return; }
-                    const user = {...data.user!, name, bio, username, email, mobile, contact: email || mobile || data.user!.contact};
-                    if (sessionStorage.getItem('gashta-session-only')) sessionStorage.setItem('gashta-user', JSON.stringify(user));
-                    update(d => ({...d, user}));
-                    setAccountEditing(false);
-                    notice('اطلاعات حساب ذخیره شد.');
-                  }}>
-                    <div className={s.accountFields}>
-                      <label className={s.accountField}>
-                        <span><AtSign size={16}/> نام کاربری</span>
-                        <input name="username" defaultValue={data.user.username || ''} dir="ltr" readOnly={!accountEditing} placeholder="نام کاربری خودت را وارد کن"/>
-                      </label>
-                      <label className={`${s.accountField} ${s.bioField}`}>
-                        <span>درباره من</span>
-                        <textarea name="bio" defaultValue={data.user.bio || ''} readOnly={!accountEditing} rows={3} placeholder="چند کلمه درباره خودت…"/>
-                      </label>
-                      <label className={s.accountField}>
-                        <span><UserRound size={16}/> نام و نام خانوادگی</span>
-                        <input required name="name" defaultValue={data.user.name} readOnly={!accountEditing}/>
-                      </label>
-                      <label className={s.accountField}>
-                        <span><Mail size={16}/> ایمیل</span>
-                        <input name="email" type="email" defaultValue={data.user.email || (data.user.contact.includes('@') ? data.user.contact : '')} readOnly={!accountEditing} dir="ltr" placeholder="name@example.com"/>
-                      </label>
-                      <label className={s.accountField}>
-                        <span><Phone size={16}/> شماره موبایل</span>
-                        <input name="mobile" defaultValue={data.user.mobile || (/^(?:\+98|0)9\d{9}$/.test(data.user.contact) ? data.user.contact : '')} readOnly={!accountEditing} dir="ltr" placeholder="09xxxxxxxxx"/>
-                      </label>
-                      <div className={s.accountField}>
-                        <span><LockKeyhole size={16}/> رمز عبور</span>
-                        <div className={s.passwordRow}>
-                          <input aria-label="رمز عبور" value="••••••••••••" readOnly dir="ltr"/>
-                          <Link href="/auth?mode=forgot" className={s.recoveryLink}>بازیابی رمز عبور</Link>
-                        </div>
-                        <small>رمز عبور برای حفظ امنیت قابل مشاهده نیست.</small>
+                  {!accountEditing ? (
+                    <button
+                      type="button"
+                      className={s.editAccountButton}
+                      onClick={() => setAccountEditing(true)}
+                    >
+                      <Pencil size={16} /> ویرایش اطلاعات
+                    </button>
+                  ) : (
+                    <span className={s.editingHint}>حالت ویرایش</span>
+                  )}
+                </div>
+
+                <form
+                  key={accountEditing ? "account-edit" : "account-view"}
+                  className={s.accountDetails}
+                  onSubmit={handleProfileSubmit}
+                >
+                  <div className={s.accountFields}>
+                    <label className={s.accountField}>
+                      <span>
+                        <AtSign size={16} /> نام کاربری
+                      </span>
+
+                      <input
+                        name="username"
+                        defaultValue={data.user.username || ""}
+                        dir="ltr"
+                        readOnly={!accountEditing}
+                        placeholder="نام کاربری خودت را وارد کن"
+                      />
+                    </label>
+
+                    <label className={`${s.accountField} ${s.bioField}`}>
+                      <span>درباره من</span>
+
+                      <textarea
+                        name="bio"
+                        defaultValue={data.user.bio || ""}
+                        readOnly={!accountEditing}
+                        rows={3}
+                        placeholder="چند کلمه درباره خودت…"
+                      />
+                    </label>
+
+                    <label className={s.accountField}>
+                      <span>
+                        <UserRound size={16} /> نام
+                      </span>
+
+                      <input
+                        required
+                        name="first_name"
+                        defaultValue={data.user.name.split(" ")[0] || ""}
+                        readOnly={!accountEditing}
+                      />
+                    </label>
+
+                    <label className={s.accountField}>
+                      <span>
+                        <UserRound size={16} /> نام خانوادگی
+                      </span>
+
+                      <input
+                        required
+                        name="last_name"
+                        defaultValue={data.user.name
+                          .split(" ")
+                          .slice(1)
+                          .join(" ")}
+                        readOnly={!accountEditing}
+                      />
+                    </label>
+
+                    <label className={s.accountField}>
+                      <span>
+                        <Mail size={16} /> ایمیل
+                      </span>
+
+                      <input
+                        name="email"
+                        type="email"
+                        defaultValue={
+                          data.user.email ||
+                          (data.user.contact.includes("@")
+                            ? data.user.contact
+                            : "")
+                        }
+                        readOnly={!accountEditing}
+                        dir="ltr"
+                        placeholder="name@example.com"
+                      />
+                    </label>
+
+                    <label className={s.accountField}>
+                      <span>
+                        <Phone size={16} /> شماره موبایل
+                      </span>
+
+                      <input
+                        name="mobile"
+                        defaultValue={
+                          data.user.mobile ||
+                          (/^(?:\+98|0)9\d{9}$/.test(data.user.contact)
+                            ? data.user.contact
+                            : "")
+                        }
+                        readOnly={!accountEditing}
+                        dir="ltr"
+                        placeholder="09xxxxxxxxx"
+                      />
+                    </label>
+
+                    <div className={s.accountField}>
+                      <span>
+                        <LockKeyhole size={16} /> رمز عبور
+                      </span>
+
+                      <div className={s.passwordRow}>
+                        <input
+                          aria-label="رمز عبور"
+                          value="••••••••••••"
+                          readOnly
+                          dir="ltr"
+                        />
+
+                        <Link
+                          href="/auth?mode=forgot"
+                          className={s.recoveryLink}
+                        >
+                          بازیابی رمز عبور
+                        </Link>
                       </div>
-                      <div className={s.accountField}>
-                        <span><CalendarDays size={16}/> تاریخ عضویت</span>
-                        <input value={formatJoinDate(data.user.joinedAt)} readOnly/>
-                      </div>
+
+                      <small>رمز عبور برای حفظ امنیت قابل مشاهده نیست.</small>
                     </div>
-                    {accountEditing && (
-                      <div className={s.accountFormActions}>
-                        <button className={s.saveAccountButton}><Save size={16}/> ذخیره تغییرات</button>
-                        <button type="button" className={s.cancelAccountButton} onClick={() => setAccountEditing(false)}><X size={16}/> انصراف</button>
-                      </div>
-                    )}
-                  </form>
-                  <div className={s.logoutPanel}><div><h3>خروج از حساب کاربری</h3><p>با خروج، اطلاعات سفرهای ذخیره‌شده در این مرورگر حذف نمی‌شوند.</p></div><button type="button" onClick={()=>{logout();router.replace('/auth?mode=login');}}><LogOut size={18}/> خروج از حساب</button></div>
-                </>
-              ) : <Empty>برای مشاهده و ویرایش اطلاعات حساب ابتدا وارد شو.</Empty>}
+
+                    <div className={s.accountField}>
+                      <span>
+                        <CalendarDays size={16} /> تاریخ عضویت
+                      </span>
+
+                      <input
+                        value={formatJoinDate(data.user.joinedAt)}
+                        readOnly
+                      />
+                    </div>
+                  </div>
+
+                  {accountEditing && (
+                    <div className={s.accountFormActions}>
+                      <button
+                        type="submit"
+                        className={s.saveAccountButton}
+                        disabled={savingProfile}
+                      >
+                        <Save size={16} />
+                        {savingProfile ? "در حال ذخیره..." : "ذخیره تغییرات"}
+                      </button>
+
+                      <button
+                        type="button"
+                        className={s.cancelAccountButton}
+                        disabled={savingProfile}
+                        onClick={() => setAccountEditing(false)}
+                      >
+                        <X size={16} /> انصراف
+                      </button>
+                    </div>
+                  )}
+                </form>
+              </div>
+
+              <div className={s.logoutPanel}>
+                <div>
+                  <h3>خروج از حساب کاربری</h3>
+
+                  <p>
+                    با خروج، اطلاعات سفرهای ذخیره‌شده در این مرورگر حذف
+                    نمی‌شوند.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    logout();
+                    router.replace("/auth?mode=login");
+                  }}
+                >
+                  <LogOut size={18} /> خروج از حساب
+                </button>
+              </div>
             </section>
           )}
 
-          {tab === 'saved' && (
+          {tab === "saved" && (
             <div className={s.contentSections}>
-              <ProfileRow title="سفرنامه‌های ذخیره‌شده" icon={<NotebookPen size={19}/>} count={savedStories.length}>
-                {scrollRow(savedStories, story => <StoryCard story={story as Story}/>, 'هنوز سفرنامه‌ای ذخیره نکرده‌ای.')}
+              <ProfileRow
+                title="سفرنامه‌های ذخیره‌شده"
+                icon={<NotebookPen size={19} />}
+                count={savedStories.length}
+              >
+                {scrollRow(
+                  savedStories,
+                  (story) => (
+                    <StoryCard story={story as Story} />
+                  ),
+                  "هنوز سفرنامه‌ای ذخیره نکرده‌ای.",
+                )}
               </ProfileRow>
-              <ProfileRow title="پلن‌کارت‌های ذخیره‌شده" icon={<CalendarDays size={19}/>} count={savedPlans.length}>
-                {scrollRow(savedPlans, plan => <PlanCard plan={plan as Plan}/>, 'هنوز پلن‌کارتی ذخیره نکرده‌ای.')}
+
+              <ProfileRow
+                title="پلن‌کارت‌های ذخیره‌شده"
+                icon={<CalendarDays size={19} />}
+                count={savedPlans.length}
+              >
+                {scrollRow(
+                  savedPlans,
+                  (plan) => (
+                    <PlanCard plan={plan as Plan} />
+                  ),
+                  "هنوز پلن‌کارتی ذخیره نکرده‌ای.",
+                )}
               </ProfileRow>
-              <ProfileRow title="مکان‌های ذخیره‌شده" icon={<MapPin size={19}/>} count={savedPlaces.length}>
-                {scrollRow(savedPlaces, place => <PlaceCard place={place as typeof places[number]}/>, 'هنوز مکانی ذخیره نکرده‌ای.')}
+
+              <ProfileRow
+                title="مکان‌های ذخیره‌شده"
+                icon={<MapPin size={19} />}
+                count={savedPlaces.length}
+              >
+                {scrollRow(
+                  savedPlaces,
+                  (place) => (
+                    <PlaceCard place={place as (typeof places)[number]} />
+                  ),
+                  "هنوز مکانی ذخیره نکرده‌ای.",
+                )}
               </ProfileRow>
             </div>
           )}
 
-          {tab === 'plans' && (
+          {tab === "plans" && (
             <section className={s.contentSection}>
-              <div className={s.sectionHeader}><div><h2>پلن‌کارت‌های من</h2><p>سفرهای در حال اجرا و برنامه‌هایی که به پایان رسانده‌ای.</p></div><Link className={s.writeButton} href="/panel/plancards">مدیریت همه پلن‌ها <ArrowLeft size={18}/></Link></div>
-              <div className={s.innerTabs} role="tablist" aria-label="وضعیت پلن‌کارت‌ها">
-                <button role="tab" aria-selected={planTab === 'active'} className={planTab === 'active' ? s.innerSelected : ''} onClick={() => setPlanTab('active')}><PlayCircle size={17}/> در حال اجرا</button>
-                <button role="tab" aria-selected={planTab === 'finished'} className={planTab === 'finished' ? s.innerSelected : ''} onClick={() => setPlanTab('finished')}><CheckCircle2 size={17}/> پایان‌یافته</button>
+              <div className={s.sectionHeader}>
+                <div>
+                  <h2>پلن‌کارت‌های من</h2>
+                  <p>سفرهای در حال اجرا و برنامه‌هایی که به پایان رسانده‌ای.</p>
+                </div>
+
+                <Link className={s.writeButton} href="/panel/plancards">
+                  مدیریت همه پلن‌ها <ArrowLeft size={18} />
+                </Link>
               </div>
-              {planTab === 'active' ? (
-                activePlan.length ? <div className={s.planGrid}><Action href="/active-trip">ادامه سفر جاری</Action>{activePlan.map(plan => <PlanCard key={plan.id} plan={plan}/>)}</div> :
-                  <Empty>در حال حاضر سفری در حال اجرا نداری. <Action href="/plans">دیدن پلن‌کارت‌ها</Action></Empty>
+
+              <div
+                className={s.innerTabs}
+                role="tablist"
+                aria-label="وضعیت پلن‌کارت‌ها"
+              >
+                <button
+                  role="tab"
+                  aria-selected={planTab === "active"}
+                  className={planTab === "active" ? s.innerSelected : ""}
+                  onClick={() => setPlanTab("active")}
+                >
+                  <PlayCircle size={17} /> در حال اجرا
+                </button>
+
+                <button
+                  role="tab"
+                  aria-selected={planTab === "finished"}
+                  className={planTab === "finished" ? s.innerSelected : ""}
+                  onClick={() => setPlanTab("finished")}
+                >
+                  <CheckCircle2 size={17} /> پایان‌یافته
+                </button>
+              </div>
+
+              {planTab === "active" ? (
+                activePlan.length ? (
+                  <div className={s.planGrid}>
+                    <Action href="/active-trip">ادامه سفر جاری</Action>
+
+                    {activePlan.map((plan) => (
+                      <PlanCard key={plan.id} plan={plan} />
+                    ))}
+                  </div>
+                ) : (
+                  <Empty>
+                    در حال حاضر سفری در حال اجرا نداری.{" "}
+                    <Action href="/plans">دیدن پلن‌کارت‌ها</Action>
+                  </Empty>
+                )
+              ) : finishedTrips.length ? (
+                <div className={s.finishedGrid}>
+                  {finishedTrips.map((trip) => (
+                    <Link
+                      key={trip.id}
+                      className={s.finishedCard}
+                      href={"/panel/runs/" + encodeURIComponent(trip.id)}
+                    >
+                      <div className={s.finishedPhoto}>
+                        <Picture image={trip.plan.image} />
+
+                        <span>
+                          <CheckCircle2 size={14} /> پایان‌یافته
+                        </span>
+                      </div>
+
+                      <div className={s.finishedBody}>
+                        <small>
+                          <MapPin size={14} /> {trip.plan.city} ·{" "}
+                          {formatDate(trip.finished)}
+                        </small>
+
+                        <h3>{trip.plan.title}</h3>
+
+                        <div className={s.tripMetrics}>
+                          <span>
+                            <CalendarDays size={16} /> {fa(trip.plan.days)} روز
+                          </span>
+
+                          <span>
+                            <CheckCircle2 size={16} /> {fa(trip.done.length)}{" "}
+                            فعالیت انجام‌شده
+                          </span>
+                        </div>
+
+                        <span className={s.cardLink}>
+                          مشاهده خلاصه سفر <ArrowLeft size={16} />
+                        </span>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
               ) : (
-                finishedTrips.length ? <div className={s.finishedGrid}>{finishedTrips.map(trip=><Link key={trip.id} className={s.finishedCard} href={'/panel/runs/'+encodeURIComponent(trip.id)}><div className={s.finishedPhoto}><Picture image={trip.plan.image}/><span><CheckCircle2 size={14}/> پایان‌یافته</span></div><div className={s.finishedBody}><small><MapPin size={14}/> {trip.plan.city} · {formatDate(trip.finished)}</small><h3>{trip.plan.title}</h3><div className={s.tripMetrics}><span><CalendarDays size={16}/> {fa(trip.plan.days)} روز</span><span><CheckCircle2 size={16}/> {fa(trip.done.length)} فعالیت انجام‌شده</span></div><span className={s.cardLink}>مشاهده خلاصه سفر <ArrowLeft size={16}/></span></div></Link>)}</div> :
-                  <Empty>هنوز پلن‌کارتی را به پایان نرسانده‌ای. <Action href="/panel/plancards">دفتر مسیرهای من</Action></Empty>
+                <Empty>
+                  هنوز پلن‌کارتی را به پایان نرسانده‌ای.{" "}
+                  <Action href="/panel/plancards">دفتر مسیرهای من</Action>
+                </Empty>
               )}
             </section>
           )}
 
-          {tab === 'stories' && (
+          {tab === "stories" && (
             <div className={s.contentSections}>
-              <ProfileRow title="سفرنامه‌های منتشرشده" icon={<CheckCircle2 size={19}/>} count={authoredStories.length}>
-                {authoredStories.length?<div className={s.journalGrid}>{authoredStories.map(story=><JournalCard key={story.id} story={story}/>)}</div>:<div className={s.journalEmpty}><NotebookPen size={32}/><h3>هنوز روایتی منتشر نکرده‌ای</h3><p>پیش‌نویس‌های ذخیره‌شده‌ات را از بخش پایین منتشر کن.</p><Link href="/explore">کشف روایت‌های مسافران <ArrowLeft size={16}/></Link></div>}
+              <ProfileRow
+                title="سفرنامه‌های منتشرشده"
+                icon={<CheckCircle2 size={19} />}
+                count={authoredStories.length}
+              >
+                {authoredStories.length ? (
+                  <div className={s.journalGrid}>
+                    {authoredStories.map((story) => (
+                      <JournalCard key={story.id} story={story} />
+                    ))}
+                  </div>
+                ) : (
+                  <div className={s.journalEmpty}>
+                    <NotebookPen size={32} />
+                    <h3>هنوز روایتی منتشر نکرده‌ای</h3>
+                    <p>پیش‌نویس‌های ذخیره‌شده‌ات را از بخش پایین منتشر کن.</p>
+
+                    <Link href="/explore">
+                      کشف روایت‌های مسافران <ArrowLeft size={16} />
+                    </Link>
+                  </div>
+                )}
               </ProfileRow>
-              <ProfileRow title="پیش‌نویس‌ها" icon={<Pencil size={19}/>} count={drafts.length}>
-                {drafts.length?<div className={s.journalGrid}>{drafts.map(story=><JournalCard key={story.id} story={story} draft onDelete={()=>{if(window.confirm('این پیش‌نویس حذف شود؟'))update(d=>({...d,drafts:d.drafts.filter(x=>x.id!==story.id)}));}}/>)}</div>:<div className={s.journalEmpty}><Pencil size={30}/><h3>دفتر خاطرات منتظر سفر بعدی است</h3><p>پس از پایان سفر، پیش‌نویس خصوصی اینجا قرار می‌گیرد.</p><Link href="/history">سوابق سفر <ArrowLeft size={16}/></Link></div>}
+
+              <ProfileRow
+                title="پیش‌نویس‌ها"
+                icon={<Pencil size={19} />}
+                count={drafts.length}
+              >
+                {drafts.length ? (
+                  <div className={s.journalGrid}>
+                    {drafts.map((story) => (
+                      <JournalCard
+                        key={story.id}
+                        story={story}
+                        draft
+                        onDelete={() => {
+                          if (window.confirm("این پیش‌نویس حذف شود؟")) {
+                            update((d) => ({
+                              ...d,
+                              drafts: d.drafts.filter((x) => x.id !== story.id),
+                            }));
+                          }
+                        }}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className={s.journalEmpty}>
+                    <Pencil size={30} />
+                    <h3>دفتر خاطرات منتظر سفر بعدی است</h3>
+                    <p>پس از پایان سفر، پیش‌نویس خصوصی اینجا قرار می‌گیرد.</p>
+
+                    <Link href="/history">
+                      سوابق سفر <ArrowLeft size={16} />
+                    </Link>
+                  </div>
+                )}
               </ProfileRow>
             </div>
           )}
@@ -213,19 +825,110 @@ export function Profile() {
 }
 
 function formatJoinDate(value?: string) {
-  if (!value) return 'ثبت نشده';
+  if (!value) return "ثبت نشده";
+
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'ثبت نشده';
+
+  if (Number.isNaN(date.getTime())) return "ثبت نشده";
+
   return formatDate(value);
 }
 
-function ProfileRow({title,icon,count,action,children}:{title:string;icon:ReactNode;count:number;action?:ReactNode;children:ReactNode}) {
-  return <section className={s.contentSection}><div className={s.sectionHeader}><div className={s.rowTitle}>{icon}<div><h2>{title}</h2><span>{fa(count)} مورد</span></div></div>{action}</div>{children}</section>;
+function ProfileRow({
+  title,
+  icon,
+  count,
+  action,
+  children,
+}: {
+  title: string;
+  icon: ReactNode;
+  count: number;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className={s.contentSection}>
+      <div className={s.sectionHeader}>
+        <div className={s.rowTitle}>
+          {icon}
+
+          <div>
+            <h2>{title}</h2>
+            <span>{fa(count)} مورد</span>
+          </div>
+        </div>
+
+        {action}
+      </div>
+
+      {children}
+    </section>
+  );
 }
 
-function JournalCard({story,draft=false,onDelete}:{story:Story;draft?:boolean;onDelete?:()=>void}){
- const photo=story.image?.startsWith('data:')?story.image:story.photos?.[0]||story.journal?.find(j=>j.photo)?.photo;
- const href=draft?'/travelogues/edit?id='+encodeURIComponent(story.id):'/travelogues/'+encodeURIComponent(story.id);
- const excerpt=(story.summary||story.body||story.journal?.find(j=>j.text)?.text||'خاطرات این مسیر را در دفتر سفر دنبال کن.').trim();
- return <article className={s.journalCard}><Link className={s.journalPhoto} href={href}>{photo?<img src={photo} alt="تصویر ثبت‌شده سفر"/>:<Picture image={story.image||'hero'}/>}<span>{draft?'خصوصی · پیش‌نویس':'منتشرشده'}</span></Link><div className={s.journalBody}><small><MapPin size={14}/>{story.city||'مقصد ثبت نشده'} · {formatDate(story.publishedAt||story.createdAt)}</small><Link href={href}><h3>{story.title||'سفرنامه بدون عنوان'}</h3></Link><p>{excerpt}</p><div className={s.journalActions}><Link href={href}>{draft?'ویرایش و انتشار':'خواندن سفرنامه'} <ArrowLeft size={16}/></Link>{!draft&&<Link href={'/travelogues/edit?id='+encodeURIComponent(story.id)}>مدیریت / ویرایش</Link>}</div></div></article>;
+function JournalCard({
+  story,
+  draft = false,
+  onDelete,
+}: {
+  story: Story;
+  draft?: boolean;
+  onDelete?: () => void;
+}) {
+  const photo = story.image?.startsWith("data:")
+    ? story.image
+    : story.photos?.[0] || story.journal?.find((j) => j.photo)?.photo;
+
+  const href = draft
+    ? "/travelogues/edit?id=" + encodeURIComponent(story.id)
+    : "/travelogues/" + encodeURIComponent(story.id);
+
+  const excerpt = (
+    story.summary ||
+    story.body ||
+    story.journal?.find((j) => j.text)?.text ||
+    "خاطرات این مسیر را در دفتر سفر دنبال کن."
+  ).trim();
+
+  return (
+    <article className={s.journalCard}>
+      <Link className={s.journalPhoto} href={href}>
+        {photo ? (
+          <img src={photo} alt="تصویر ثبت‌شده سفر" />
+        ) : (
+          <Picture image={story.image || "hero"} />
+        )}
+
+        <span>{draft ? "خصوصی · پیش‌نویس" : "منتشرشده"}</span>
+      </Link>
+
+      <div className={s.journalBody}>
+        <small>
+          <MapPin size={14} />
+          {story.city || "مقصد ثبت نشده"} ·{" "}
+          {formatDate(story.publishedAt || story.createdAt)}
+        </small>
+
+        <Link href={href}>
+          <h3>{story.title || "سفرنامه بدون عنوان"}</h3>
+        </Link>
+
+        <p>{excerpt}</p>
+
+        <div className={s.journalActions}>
+          <Link href={href}>
+            {draft ? "ویرایش و انتشار" : "خواندن سفرنامه"}{" "}
+            <ArrowLeft size={16} />
+          </Link>
+
+          {!draft && (
+            <Link href={"/travelogues/edit?id=" + encodeURIComponent(story.id)}>
+              مدیریت / ویرایش
+            </Link>
+          )}
+        </div>
+      </div>
+    </article>
+  );
 }

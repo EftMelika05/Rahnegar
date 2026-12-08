@@ -16,6 +16,10 @@ SESSION_EXPIRE_AT_BROWSER_CLOSE = False
 DEBUG = True
 
 ALLOWED_HOSTS = []
+CSRF_TRUSTED_ORIGINS = [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+]
 
 
 # Application definition

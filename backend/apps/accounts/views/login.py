@@ -5,6 +5,7 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 from django.db import connection
 from django.contrib.auth.hashers import check_password
+from django.core.files.storage import default_storage
 
 
 @require_POST
@@ -32,12 +33,13 @@ def login(request):
             status=400
         )
 
-    # 3. جست‌وجوی کاربر با ایمیل یا شماره موبایل
+    # 3. جست‌وجوی کاربر
     with connection.cursor() as cursor:
         cursor.execute(
             """
             SELECT user_id, username, first_name, last_name,
-                   email, mobile, password_hash, is_active
+                   email, mobile, password_hash, is_active,
+                   joined_at, biography, profile_image_url
             FROM users
             WHERE (
                 email IS NOT NULL
@@ -56,7 +58,10 @@ def login(request):
     # 4. بررسی صحت اطلاعات ورود
     if not user or not check_password(password, user[6]):
         return JsonResponse(
-            {"success": False, "message": "ایمیل/شماره موبایل یا رمز عبور اشتباه است."},
+            {
+                "success": False,
+                "message": "ایمیل/شماره موبایل یا رمز عبور اشتباه است."
+            },
             status=401
         )
 
@@ -71,7 +76,13 @@ def login(request):
     request.session.cycle_key()
     request.session["user_id"] = user[0]
 
-    # 7. پاسخ موفقیت‌آمیز
+    # 7. تبدیل مسیر عکس به آدرس قابل استفاده در فرانت‌اند
+    profile_image_url = (
+        request.build_absolute_uri(default_storage.url(user[10]))
+        if user[10] else None
+    )
+
+    # 8. پاسخ موفقیت‌آمیز
     return JsonResponse(
         {
             "success": True,
@@ -82,7 +93,10 @@ def login(request):
                 "first_name": user[2],
                 "last_name": user[3],
                 "email": user[4],
-                "mobile": user[5]
+                "mobile": user[5],
+                "joined_at": user[8].isoformat() if user[8] else None,
+                "biography": user[9] or "",
+                "profile_image_url": profile_image_url,
             }
         },
         status=200

@@ -53,7 +53,11 @@ def upload_profile_image(request):
                     status=400
                 )
 
-            if img.width > 6000 or img.height > 6000:
+            if (
+                img.width > 6000
+                or img.height > 6000
+                or img.width * img.height > 25_000_000
+            ):
                 return JsonResponse(
                     {"success": False, "message": "ابعاد تصویر بیش از حد بزرگ است."},
                     status=400
@@ -87,8 +91,10 @@ def upload_profile_image(request):
 
     try:
         saved_path = default_storage.save(file_path, image)
+
     except Exception:
         logger.exception("Failed to save profile image.")
+
         return JsonResponse(
             {"success": False, "message": "ذخیره تصویر با مشکل مواجه شد."},
             status=500
@@ -112,8 +118,6 @@ def upload_profile_image(request):
                 user = cursor.fetchone()
 
                 if not user:
-                    default_storage.delete(saved_path)
-
                     return JsonResponse(
                         {"success": False, "message": "کاربر موردنظر پیدا نشد."},
                         status=404
@@ -133,28 +137,46 @@ def upload_profile_image(request):
                 )
 
     except Exception:
-        # در صورت شکست عملیات دیتابیس، تصویر جدید حذف شود
-        default_storage.delete(saved_path)
         logger.exception("Failed to update profile image in database.")
+
+        # حذف تصویر جدید در صورت شکست عملیات دیتابیس
+        try:
+            default_storage.delete(saved_path)
+        except Exception:
+            logger.exception(
+                "Failed to delete uploaded image after database error."
+            )
 
         return JsonResponse(
             {"success": False, "message": "به‌روزرسانی تصویر پروفایل انجام نشد."},
             status=500
         )
 
-    # 8. حذف تصویر قبلی بعد از موفقیت ثبت تصویر جدید
+    # 8. حذف تصویر جدید در صورت پیدا نشدن کاربر
+    if not user:
+        try:
+            default_storage.delete(saved_path)
+        except Exception:
+            logger.exception("Failed to delete uploaded image.")
+
+        return JsonResponse(
+            {"success": False, "message": "کاربر موردنظر پیدا نشد."},
+            status=404
+        )
+
+    # 9. حذف تصویر قبلی بعد از موفقیت ثبت تصویر جدید
     if old_image_path and old_image_path != saved_path:
         try:
             default_storage.delete(old_image_path)
         except Exception:
             logger.exception("Failed to delete old profile image.")
 
-    # 9. ساخت آدرس تصویر
+    # 10. ساخت آدرس تصویر
     image_url = request.build_absolute_uri(
         default_storage.url(saved_path)
     )
 
-    # 10. پاسخ موفقیت‌آمیز
+    # 11. پاسخ موفقیت‌آمیز
     return JsonResponse(
         {
             "success": True,
