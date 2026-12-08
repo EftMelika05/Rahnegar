@@ -1,8 +1,6 @@
 
 from django.http import JsonResponse
 from django.db import connection
-
-
 def fetch_all(query, params=None):
     with connection.cursor() as cursor:
         cursor.execute(query, params or [])
