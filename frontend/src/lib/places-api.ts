@@ -3,23 +3,60 @@ import { places as samplePlaces } from "@/lib/data";
 
 type BasePlace = (typeof samplePlaces)[number];
 
-export type PlaceWithApiData = BasePlace & {
-  images?: string[];
-  insideCity?: boolean | null;
+export type ApiProvince = {
+  province_id: number;
+  name: string;
+};
+
+export type ApiCity = {
+  city_id: number;
+  name: string;
+  province_id: number;
+  province_name: string;
+  is_provincial_capital: boolean;
+};
+
+export type ApiCategory = {
+  category_id: number;
+  name: string;
 };
 
 export type ApiPlaceImage = {
   image_id: number;
   image_url: string;
-  alt_text?: string | null;
-  sort_order?: number;
-  is_cover?: boolean;
+  alt_text: string | null;
+  sort_order: number;
+  is_cover: boolean;
 };
 
 export type ApiAmenity = {
   amenity_id: number;
   name: string;
-  description?: string | null;
+  description: string | null;
+};
+
+export type ApiTheme = {
+  theme_id: number;
+  title: string;
+};
+
+export type ApiReview = {
+  review_id: number;
+  rating: number;
+  review_text: string;
+  created_at: string;
+  user_id: number | null;
+  username: string;
+  full_name: string;
+  profile_image_url: string | null;
+};
+
+export type PlaceReview = {
+  id: string;
+  name: string;
+  body: string;
+  rating: number;
+  createdAt: string;
 };
 
 export type ApiPlaceRow = {
@@ -43,6 +80,8 @@ export type ApiPlaceRow = {
   review_count: number;
   images?: ApiPlaceImage[];
   amenities?: ApiAmenity[];
+  themes?: ApiTheme[];
+  reviews?: ApiReview[];
 };
 
 export type ApiPlacesResponse = {
@@ -50,33 +89,46 @@ export type ApiPlacesResponse = {
 };
 
 export type ApiProvincesResponse = {
-  provinces: { province_id: number; name: string }[];
+  provinces: ApiProvince[];
+};
+
+export type ApiCitiesResponse = {
+  cities: ApiCity[];
 };
 
 export type ApiCategoriesResponse = {
-  categories: { category_id: number; name: string }[];
+  categories: ApiCategory[];
 };
 
 export type ApiPlaceDetailResponse = {
   place: ApiPlaceRow & {
     images: ApiPlaceImage[];
     amenities: ApiAmenity[];
-    themes?: { theme_id: number; title: string }[];
-    reviews?: {
-      review_id: number;
-      rating: number;
-      review_text: string;
-      created_at: string;
-      user_id: number;
-      username: string;
-      full_name: string;
-      profile_image_url: string | null;
-    }[];
+    themes: ApiTheme[];
+    reviews: ApiReview[];
   };
 };
 
+export type PlaceWithApiData = BasePlace & {
+  images?: string[];
+  insideCity?: boolean | null;
+  themes?: string[];
+  reviews?: PlaceReview[];
+  reviewCount?: number;
+};
+
+export type PlaceListParams = {
+  search?: string;
+  city_id?: number;
+  province_id?: number;
+  category_id?: number;
+  budget_level?: "economical" | "normal" | "luxury";
+  inside_city?: boolean;
+  sort_by?: "newest" | "rating";
+};
+
 function toFinancialLevel(value: string | null): string {
-  if (!value) return "ثبت نشده";
+  if (!value) return "بدون سطح هزینه";
 
   const normalized = value.trim().toLowerCase()
     .replace(/[يى]/g, "ی")
@@ -97,9 +149,15 @@ function toFinancialLevel(value: string | null): string {
   return value;
 }
 
+function finiteNumber(value: number | string | null): number | null {
+  if (value === null || value === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export function mapApiPlace(row: ApiPlaceRow): PlaceWithApiData {
-  const latitude = row.latitude === null ? null : Number(row.latitude);
-  const longitude = row.longitude === null ? null : Number(row.longitude);
+  const latitude = finiteNumber(row.latitude);
+  const longitude = finiteNumber(row.longitude);
 
   const images = (row.images || [])
     .map((image) => image.image_url)
@@ -116,6 +174,14 @@ export function mapApiPlace(row: ApiPlaceRow): PlaceWithApiData {
     images[0] ||
     "catalog-culture";
 
+  const reviews = (row.reviews || []).map((review) => ({
+    id: String(review.review_id),
+    name: review.full_name || review.username || "کاربر ره‌نگار",
+    body: review.review_text,
+    rating: Number(review.rating),
+    createdAt: review.created_at,
+  }));
+
   return {
     id: row.slug || String(row.place_id),
     title: row.name,
@@ -123,9 +189,9 @@ export function mapApiPlace(row: ApiPlaceRow): PlaceWithApiData {
     region: row.province_name,
     kind: row.category_name,
     image: coverImage,
-    rating: row.average_rating === null ? 0 : Number(row.average_rating),
-    lat: latitude !== null && Number.isFinite(latitude) ? latitude : 0,
-    lon: longitude !== null && Number.isFinite(longitude) ? longitude : 0,
+    rating: finiteNumber(row.average_rating) ?? 0,
+    lat: latitude ?? 0,
+    lon: longitude ?? 0,
     address: row.address || `${row.city_name}، ${row.province_name}`,
     description: row.description || "",
     features: facilities.map((facility) => facility.name),
@@ -133,17 +199,26 @@ export function mapApiPlace(row: ApiPlaceRow): PlaceWithApiData {
     financialLevel: toFinancialLevel(row.budget_level),
     outsideCity: row.inside_city === false,
     insideCity: row.inside_city,
-    approximateLocation:
-      latitude === null ||
-      longitude === null ||
-      !Number.isFinite(latitude) ||
-      !Number.isFinite(longitude),
+    approximateLocation: latitude === null || longitude === null,
     images,
-  } as unknown as PlaceWithApiData;
+    themes: (row.themes || []).map((theme) => theme.title),
+    reviews,
+    reviewCount: Number(row.review_count || 0),
+  } as PlaceWithApiData;
 }
 
-export async function getApiPlaces() {
-  const response = await apiGet<ApiPlacesResponse>("places");
+export async function getApiPlaces(params: PlaceListParams = {}) {
+  const requestParams: Record<string, string | number | boolean | undefined> = {
+    search: params.search,
+    city_id: params.city_id,
+    province_id: params.province_id,
+    category_id: params.category_id,
+    budget_level: params.budget_level,
+    inside_city: params.inside_city,
+    sort_by: params.sort_by,
+  };
+
+  const response = await apiGet<ApiPlacesResponse>("places", requestParams);
   return response.places.map(mapApiPlace);
 }
 
