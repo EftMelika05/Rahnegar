@@ -44,3 +44,4 @@ venv/
 # Django
 *.log
 db.sqlite3
+
