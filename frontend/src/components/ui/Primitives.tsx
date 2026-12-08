@@ -112,7 +112,8 @@ export function Picture({
   className?: string;
 }) {
   const remote=commonsPhotos[image];
-  const source=remote?'https://commons.wikimedia.org/wiki/Special:FilePath/'+encodeURIComponent(remote.file)+'?width=960':'/images/'+image+'.webp';
+  const isDirectImage=/^(https?:\/\/|\/\/|\/|data:)/i.test(image);
+  const source=isDirectImage?image:remote?'https://commons.wikimedia.org/wiki/Special:FilePath/'+encodeURIComponent(remote.file)+'?width=960':'/images/'+image+'.webp';
   return (
     <img className={className} src={source} alt={alt} title={remote?remote.credit:undefined} onError={e=>{if(!e.currentTarget.src.endsWith('/images/catalog-culture.webp'))e.currentTarget.src='/images/catalog-culture.webp';}} />
   );

@@ -250,3 +250,20 @@ def get_place_detail(request, place_id):
     place["reviews"] = reviews
 
     return JsonResponse({"place": place})
+
+
+
+def get_place_detail_by_slug(request, slug):
+    result = fetch_one("""
+        SELECT place_id
+        FROM places
+        WHERE slug = %s;
+    """, [slug])
+
+    if result is None:
+        return JsonResponse(
+            {"error": "مکان موردنظر پیدا نشد."},
+            status=404
+        )
+
+    return get_place_detail(request, result["place_id"])
