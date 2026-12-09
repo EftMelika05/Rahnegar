@@ -39,7 +39,7 @@ def login(request):
             """
             SELECT user_id, username, first_name, last_name,
                    email, mobile, password_hash, is_active,
-                   joined_at, biography, profile_image_url
+                   biography, profile_image_url, joined_at
             FROM users
             WHERE (
                 email IS NOT NULL
@@ -78,8 +78,8 @@ def login(request):
 
     # 7. تبدیل مسیر عکس به آدرس قابل استفاده در فرانت‌اند
     profile_image_url = (
-        request.build_absolute_uri(default_storage.url(user[10]))
-        if user[10] else None
+        request.build_absolute_uri(default_storage.url(user[9]))
+        if user[9] else None
     )
 
     # 8. پاسخ موفقیت‌آمیز
@@ -94,9 +94,9 @@ def login(request):
                 "last_name": user[3],
                 "email": user[4],
                 "mobile": user[5],
-                "joined_at": user[8].isoformat() if user[8] else None,
-                "biography": user[9] or "",
+                "biography": user[8] or "",
                 "profile_image_url": profile_image_url,
+                "joined_at": user[10].isoformat() if user[10] else None,
             }
         },
         status=200

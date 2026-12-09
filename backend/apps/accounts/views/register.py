@@ -88,6 +88,7 @@ def register(request):
             status=400
         )
 
+
     try:
         with transaction.atomic():
             with connection.cursor() as cursor:
@@ -132,7 +133,7 @@ def register(request):
                     INSERT INTO users
                     (username, first_name, last_name, email, mobile, password_hash)
                     VALUES (%s, %s, %s, %s, %s, %s)
-                    RETURNING user_id
+                    RETURNING user_id, joined_at
                     """,
                     [
                         username,
@@ -140,11 +141,14 @@ def register(request):
                         last_name,
                         email,
                         mobile,
-                        password_hash
+                        password_hash,
                     ]
                 )
 
-                user_id = cursor.fetchone()[0]
+                user_id, joined_at = cursor.fetchone()
+
+        request.session.cycle_key()
+        request.session["user_id"] = user_id
 
         # 9. پاسخ موفقیت‌آمیز
         return JsonResponse(
@@ -157,7 +161,8 @@ def register(request):
                     "first_name": first_name,
                     "last_name": last_name,
                     "email": email,
-                    "mobile": mobile
+                    "mobile": mobile,
+                    "joined_at": joined_at.isoformat() if joined_at else None,
                 }
             },
             status=201

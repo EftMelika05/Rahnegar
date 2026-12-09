@@ -31,8 +31,6 @@ function toLatinDigits(value: string) {
   });
 }
 
-
-
 async function getResponseData(response: Response) {
   try {
     return await response.json();
@@ -192,7 +190,7 @@ export function Auth() {
 
         const result = await getResponseData(response);
 
-        if (!response.ok) {
+        if (!response.ok || !result.success || !result.user) {
           setError(
             Array.isArray(result.message)
               ? result.message.join(" ")
@@ -201,9 +199,29 @@ export function Auth() {
           return;
         }
 
+        // دریافت اطلاعات کاربر از بک‌اند
+        const backendUser = result.user;
+
+        // تبدیل اطلاعات بک‌اند به ساختار User فرانت‌اند
+        const user: User = {
+          id: String(backendUser.user_id),
+          name: `${backendUser.first_name || ""} ${backendUser.last_name || ""}`.trim(),
+          contact: backendUser.email || backendUser.mobile || contact,
+          email: backendUser.email || "",
+          mobile: backendUser.mobile || "",
+          username: backendUser.username || "",
+          bio: backendUser.biography || "",
+          avatar: backendUser.profile_image_url || "",
+          joinedAt: backendUser.joined_at || "",
+        };
+
+        // ذخیره اطلاعات کاربر در State و Storage
+        saveUser(user, values.has("remember"));
+
         notice("ثبت‌نام با موفقیت انجام شد.");
 
-        go("login");
+        // انتقال به پروفایل
+        router.push("/profile");
         return;
       }
 
