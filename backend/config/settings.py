@@ -25,6 +25,7 @@ CSRF_TRUSTED_ORIGINS = [
 # Application definition
 
 INSTALLED_APPS = [
+    'apps.plans.apps.PlansConfig',
     'apps.accounts.apps.AccountsConfig',
     'django.contrib.admin',
     'django.contrib.auth',

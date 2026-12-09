@@ -8,6 +8,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/", include("places.urls")),
     path("api/accounts/" , include("apps.accounts.urls")),
+    path("api/plans/" , include("apps.plans.urls")),
 ]
 if settings.DEBUG:
     urlpatterns += static(
