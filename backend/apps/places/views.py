@@ -289,16 +289,7 @@ def get_place_detail(request, place_id):
         [place_id],
     )
 
-    place["themes"] = fetch_all(
-        """
-        SELECT tc.theme_id, tc.title
-        FROM place_theme_categories pt
-        JOIN theme_categories tc ON tc.theme_id = pt.theme_id
-        WHERE pt.place_id = %s
-        ORDER BY tc.title;
-        """,
-        [place_id],
-    )
+    place["themes"] = []
 
     place["reviews"] = fetch_all(
         """
