@@ -1,1 +1,5 @@
 .rating{border:1px solid #e6ded0;border-radius:18px;padding:14px 18px;background:#f3f1ec;min-width:0;margin:0}.rating legend{font-weight:700;color:#3c3e4a;padding:0 6px}.stars{display:flex;gap:8px;flex-wrap:wrap}.stars button{border:0;background:transparent;color:#81705d;padding:5px;cursor:pointer}.stars button[aria-pressed=true]{color:#3c3e4a}.stars button:focus-visible{outline:2px solid #3c3e4a;border-radius:8px}.rating small{display:block;color:#3c3e4a;margin-top:5px}
+
+.stars button,.stars button[aria-pressed=true]{color:#9FA3AD}.stars button[data-filled=true]{color:#8D765B}.stars button:hover{color:#3C3E4A}.stars button svg{display:block;stroke-width:1.8}.stars{gap:4px}
+
+.stars button[data-filled=true]{color:#3C3E4A}.stars button[data-filled=true] svg{fill:#C8B9A6;stroke:#3C3E4A}.stars button[data-filled=false] svg{stroke:#9FA3AD}

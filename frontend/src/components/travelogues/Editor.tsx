@@ -1,9 +1,15 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
-import { places, type Story } from "@/lib/data";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { fa, places, type Story } from "@/lib/data";
 import { put, useStore } from "@/lib/state";
-import { Action, Empty, Heading, Icon, Picture } from "@/components/ui";
+import { Action, Empty, Heading } from "@/components/ui";
+import { Ico } from "./icons";
+import { Photo, StoryView } from "./StoryView";
+import st from "./Editor.module.css";
+
+type Journal = NonNullable<Story["journal"]>;
+type Errors = { title?: boolean; city?: boolean; body?: boolean };
 
 export function Editor() {
   const params = useSearchParams(),
@@ -28,6 +34,56 @@ export function Editor() {
     );
   return <StoryForm key={previous.id} previous={previous} />;
 }
+
+/* ───────────── پیش‌نمایش تمام‌صفحه ───────────── */
+function PreviewModal({ story, avatar, onClose }: { story: Story; avatar?: string; onClose: () => void }) {
+  const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeRef.current?.focus();
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [onClose]);
+  return (
+    <div className={st.modal} role="dialog" aria-modal="true" aria-label="پیش‌نمایش سفرنامه">
+      <div className={st.modalBar}>
+        <div className={st.modalTitle}>
+          <strong>پیش‌نمایش سفرنامه</strong>
+          <small>همان چیزی که بعد از انتشار دیگران می‌بینند</small>
+        </div>
+        <div className={st.seg} role="group" aria-label="اندازهٔ نمایش">
+          <button type="button" aria-pressed={device === "desktop"} className={device === "desktop" ? st.segOn : ""} onClick={() => setDevice("desktop")}>
+            <Ico name="monitor" size={16} />
+            دسکتاپ
+          </button>
+          <button type="button" aria-pressed={device === "mobile"} className={device === "mobile" ? st.segOn : ""} onClick={() => setDevice("mobile")}>
+            <Ico name="phone" size={16} />
+            موبایل
+          </button>
+        </div>
+        <button ref={closeRef} type="button" className={st.modalClose} onClick={onClose}>
+          <Ico name="close" size={18} />
+          بستن
+        </button>
+      </div>
+      <div className={st.modalScroll}>
+        <div className={`${st.frame} ${device === "mobile" ? st.frameMobile : ""}`}>
+          <StoryView story={story} avatar={avatar} preview />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ───────────── فرم ویرایش ───────────── */
 function StoryForm({ previous }: { previous: Story }) {
   const router = useRouter(),
     { data, update, notice } = useStore();
@@ -36,22 +92,60 @@ function StoryForm({ previous }: { previous: Story }) {
     [body, B] = useState(previous?.body || ""),
     [image, P] = useState(previous?.image || "masal"),
     [place, S] = useState(previous?.place || ""),
-    [preview, V] = useState(false);
-  function uploadCover(file: File | null) {
+    [photos, setPhotos] = useState<string[]>(previous.photos || []),
+    [journal, setJournal] = useState<Journal>(previous.journal || []);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [errors, setErrors] = useState<Errors>({});
+  const [dragging, setDragging] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const snapshot = JSON.stringify({ title, city, body, image, place, photos, journal });
+  const [saved, setSaved] = useState(snapshot);
+  const dirty = snapshot !== saved;
+  const isPublished = previous.status === "published";
+  const customCover = image.startsWith("data:");
+  const author = previous.author || data.user?.name || "مسافر ره‌نگار";
+  const avatar = data.user?.avatar && data.user.name === author ? data.user.avatar : undefined;
+  const words = body.trim() ? body.trim().split(/\s+/).length : 0;
+  const minutes = Math.max(1, Math.ceil(body.length / 650));
+
+  // هشدار خروج از صفحه با تغییرات ذخیره‌نشده
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  // سفرنامه‌ای که همین حالا در فرم است؛ ورودی پیش‌نمایش و کارت کنار صفحه
+  const draftStory: Story = useMemo(
+    () => ({ ...previous, title: title.trim(), city: city.trim(), body: body.trim(), image, photos, journal, place: place || undefined, author }),
+    [previous, title, city, body, image, photos, journal, place, author],
+  );
+  const closePreview = useCallback(() => setPreviewOpen(false), []);
+
+  function readPhoto(file: File | undefined, apply: (url: string) => void, maxKb = 300) {
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      notice("لطفاً یک فایل تصویری انتخاب کن.");
-      return;
-    }
-    if (file.size > 1200 * 1024) {
-      notice("حجم عکس کاور باید کمتر از ۱٫۲ مگابایت باشد.");
-      return;
-    }
+    if (!file.type.startsWith("image/")) return notice("لطفاً یک فایل تصویری انتخاب کن.");
+    if (file.size > maxKb * 1024) return notice(maxKb >= 1000 ? "حجم عکس کاور باید کمتر از ۱٫۲ مگابایت باشد." : `حجم هر عکس باید کمتر از ${fa(maxKb)} کیلوبایت باشد.`);
     const reader = new FileReader();
-    reader.onload = () => P(String(reader.result));
+    reader.onload = () => apply(String(reader.result));
     reader.onerror = () => notice("خواندن تصویر ناموفق بود.");
     reader.readAsDataURL(file);
   }
+  const uploadCover = (file: File | undefined) => readPhoto(file, P, 1200);
+  function patchJournal(index: number, photo?: string) {
+    setJournal((old) => old.map((j, i) => (i === index ? { ...j, photo } : j)));
+  }
+  function onDrop(e: DragEvent) {
+    e.preventDefault();
+    setDragging(false);
+    uploadCover(e.dataTransfer.files?.[0]);
+  }
+
   function changeStatus(status: "draft" | "published") {
     const story: Story = {
       ...previous,
@@ -59,29 +153,18 @@ function StoryForm({ previous }: { previous: Story }) {
       city: city.trim(),
       body: body.trim(),
       image,
+      photos,
+      journal,
       place: place || undefined,
       status,
-      publishedAt:
-        status === "published"
-          ? previous.publishedAt || new Date().toISOString()
-          : undefined,
+      publishedAt: status === "published" ? previous.publishedAt || new Date().toISOString() : undefined,
     };
     update((d) => ({
       ...d,
-      published:
-        status === "published"
-          ? put(d.published, story)
-          : d.published.filter((x) => x.id !== story.id),
-      drafts:
-        status === "draft"
-          ? put(d.drafts, story)
-          : d.drafts.filter((x) => x.id !== story.id),
+      published: status === "published" ? put(d.published, story) : d.published.filter((x) => x.id !== story.id),
+      drafts: status === "draft" ? put(d.drafts, story) : d.drafts.filter((x) => x.id !== story.id),
     }));
-    notice(
-      status === "draft"
-        ? "سفرنامه به پیش‌نویس‌ها برگشت."
-        : "سفرنامه منتشر شد.",
-    );
+    notice(status === "draft" ? "سفرنامه به پیش‌نویس‌ها برگشت." : "سفرنامه منتشر شد.");
     router.push("/profile?tab=stories");
   }
   function deleteStory() {
@@ -94,180 +177,418 @@ function StoryForm({ previous }: { previous: Story }) {
     router.push("/profile?tab=stories");
   }
   function save(publish: boolean) {
-    if (publish && (!title.trim() || !city.trim() || !body.trim())) {
-      notice("عنوان، شهر و متن را کامل کن.");
-      return;
+    if (publish) {
+      const next: Errors = { title: !title.trim(), city: !city.trim(), body: !body.trim() };
+      if (next.title || next.city || next.body) {
+        setErrors(next);
+        notice("عنوان، شهر و متن را کامل کن.");
+        const first = next.title ? "f-title" : next.city ? "f-city" : "f-body";
+        document.getElementById(first)?.focus();
+        return;
+      }
     }
+    setErrors({});
     const story = {
       ...previous,
       id: previous.id,
       title: title.trim(),
       city: city.trim(),
-      author: previous?.author || data.user?.name || "مسافر ره‌نگار",
+      author,
       body: body.trim(),
       image,
+      photos,
+      journal,
       likes: previous?.likes || 0,
       place: place || undefined,
       trip: previous.trip,
       summary: body.trim().slice(0, 200),
       status: publish ? ("published" as const) : ("draft" as const),
       createdAt: previous?.createdAt || new Date().toISOString(),
-      publishedAt: publish
-        ? previous?.publishedAt || new Date().toISOString()
-        : undefined,
+      publishedAt: publish ? previous?.publishedAt || new Date().toISOString() : undefined,
       plan: previous.plan,
     };
     update((d) =>
-      !d.drafts.some((x) => x.id === previous.id) &&
-      !d.published.some((x) => x.id === previous.id)
+      !d.drafts.some((x) => x.id === previous.id) && !d.published.some((x) => x.id === previous.id)
         ? d
         : publish
-          ? {
-              ...d,
-              published: put(d.published, story),
-              drafts: d.drafts.filter((x) => x.id !== story.id),
-            }
-          : {
-              ...d,
-              drafts: put(d.drafts, story),
-              published: d.published.filter((x) => x.id !== story.id),
-            },
+          ? { ...d, published: put(d.published, story), drafts: d.drafts.filter((x) => x.id !== story.id) }
+          : { ...d, drafts: put(d.drafts, story), published: d.published.filter((x) => x.id !== story.id) },
     );
-    notice(
-      publish
-        ? previous.status === "published"
-          ? "تغییرات سفرنامه ذخیره شد."
-          : "سفرنامه منتشر شد."
-        : "پیش‌نویس ذخیره شد.",
-    );
+    notice(publish ? (isPublished ? "تغییرات سفرنامه ذخیره شد." : "سفرنامه منتشر شد.") : "پیش‌نویس ذخیره شد.");
+    setSaved(snapshot);
     if (publish) router.push("/travelogues/" + story.id);
   }
+
+  const checklist = [
+    { label: "عنوان سفرنامه", done: !!title.trim(), required: true },
+    { label: "شهر یا منطقه", done: !!city.trim(), required: true },
+    { label: "متن سفرنامه", done: !!body.trim(), required: true },
+    { label: "کاور اختصاصی", done: customCover, required: false },
+    { label: "عکس در آلبوم", done: photos.length > 0, required: false },
+  ];
+  const ready = checklist.filter((c) => c.required).every((c) => c.done);
+
   return (
     <div className="wrap page">
-      <Heading
-        eyebrow="دفتر سفر"
-        title={previous ? "ویرایش سفرنامه" : "نوشتن سفرنامه"}
-        description="پیش‌نویس سفر را مرور کن و هر زمان آماده بودی منتشر کن."
-      />
-      <div className="split builder">
-        <form
-          className="panel stack"
-          onSubmit={(e) => {
-            e.preventDefault();
-            save(true);
-          }}
-        >
-          <label>
-            عنوان سفرنامه
-            <input
-              value={title}
-              onChange={(e) => T(e.target.value)}
-              maxLength={100}
-              required
-            />
-          </label>
-          <label>
-            شهر یا منطقه
-            <input
-              value={city}
-              onChange={(e) => C(e.target.value)}
-              maxLength={50}
-              required
-            />
-          </label>
-          <label>
-            تصویر کاور سفرنامه
-            <input
-              type="file"
-              accept="image/*"
-              onChange={(e) => uploadCover(e.currentTarget.files?.[0] || null)}
-            />
-            <small>یک تصویر برای کاور انتخاب کن (حداکثر ۱٫۲ مگابایت).</small>
-          </label>
-          {image.startsWith("data:") && (
-            <button
-              type="button"
-              className="button secondary"
-              onClick={() => P("masal")}
-            >
-              حذف کاور انتخاب‌شده
-            </button>
-          )}
-          <label>
-            متن سفرنامه
-            <textarea
-              rows={9}
-              value={body}
-              onChange={(e) => B(e.target.value)}
-              required
-              maxLength={10000}
-            />
-          </label>
-          <div className="row">
-            <button className="button">
-              {previous.status === "published"
-                ? "ذخیره تغییرات"
-                : "انتشار سفرنامه"}{" "}
-              <Icon name="arrow" />
-            </button>
-            {previous.status !== "published" && (
-              <button
-                type="button"
-                className="button secondary"
-                onClick={() => save(false)}
+      <Heading eyebrow="دفتر سفر" title="ویرایش سفرنامه" description="پیش‌نویس سفر را مرور کن، با پیش‌نمایش ببین چطور دیده می‌شود و هر زمان آماده بودی منتشر کن.">
+        <div className={st.status}>
+          <span className={`${st.pill} ${isPublished ? st.pillLive : ""}`}>{isPublished ? "منتشرشده" : "پیش‌نویس"}</span>
+          {dirty && <span className={st.dirty}>تغییرات ذخیره‌نشده</span>}
+        </div>
+      </Heading>
+
+      <div className={st.layout}>
+        <div className={st.col}>
+          <form
+            className={st.form}
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              save(true);
+            }}
+          >
+            {/* ۱ — اطلاعات اصلی */}
+            <section className={st.card}>
+              <header className={st.cardHead}>
+                <span className={st.step}>۱</span>
+                <div>
+                  <h2>اطلاعات اصلی</h2>
+                  <p>عنوان و مکانی که سفرنامه دربارهٔ آن است.</p>
+                </div>
+              </header>
+              <div className={st.field}>
+                <label htmlFor="f-title">عنوان سفرنامه</label>
+                <input
+                  id="f-title"
+                  value={title}
+                  maxLength={100}
+                  aria-invalid={errors.title || undefined}
+                  onChange={(e) => {
+                    T(e.target.value);
+                    if (errors.title) setErrors((x) => ({ ...x, title: false }));
+                  }}
+                  placeholder="مثلاً: سه روز میان ابرهای ماسال"
+                />
+                <div className={st.meta}>
+                  {errors.title ? <span className={st.err}>عنوان را وارد کن.</span> : <span />}
+                  <small>{fa(title.length)} / {fa(100)}</small>
+                </div>
+              </div>
+              <div className={st.twoCol}>
+                <div className={st.field}>
+                  <label htmlFor="f-city">شهر یا منطقه</label>
+                  <input
+                    id="f-city"
+                    value={city}
+                    maxLength={50}
+                    aria-invalid={errors.city || undefined}
+                    onChange={(e) => {
+                      C(e.target.value);
+                      if (errors.city) setErrors((x) => ({ ...x, city: false }));
+                    }}
+                  />
+                  {errors.city && <span className={st.err}>شهر یا منطقه را وارد کن.</span>}
+                </div>
+                <div className={st.field}>
+                  <label htmlFor="f-place">مکان مرتبط (اختیاری)</label>
+                  <select id="f-place" value={place} onChange={(e) => S(e.target.value)}>
+                    <option value="">بدون مکان مشخص</option>
+                    {places.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.title} · {p.city}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </section>
+
+            {/* ۲ — کاور */}
+            <section className={st.card}>
+              <header className={st.cardHead}>
+                <span className={st.step}>۲</span>
+                <div>
+                  <h2>تصویر کاور</h2>
+                  <p>اولین چیزی که خواننده می‌بیند. تصویر افقی بهترین نتیجه را می‌دهد.</p>
+                </div>
+              </header>
+              <div
+                className={`${st.cover} ${dragging ? st.coverDrag : ""}`}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragging(true);
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={onDrop}
               >
-                ذخیره پیش‌نویس
-              </button>
+                <Photo src={image} alt="کاور سفرنامه" eager />
+                <div className={st.coverShade} />
+                <span className={st.coverBadge}>{customCover ? "کاور اختصاصی" : "کاور پیش‌فرض"}</span>
+                {dragging && <div className={st.dropHint}>تصویر را اینجا رها کن</div>}
+                <div className={st.coverActions}>
+                  <label className={st.solid}>
+                    <Ico name="upload" size={16} />
+                    {customCover ? "تغییر کاور" : "انتخاب کاور"}
+                    <input
+                      className={st.sr}
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const input = e.currentTarget;
+                        uploadCover(input.files?.[0]);
+                        input.value = "";
+                      }}
+                    />
+                  </label>
+                  {customCover && (
+                    <button type="button" className={st.ghost} onClick={() => P("masal")}>
+                      <Ico name="trash" size={16} />
+                      حذف کاور
+                    </button>
+                  )}
+                </div>
+              </div>
+              <small className={st.hint}>فایل را بکش و رها کن یا از دکمه انتخاب کن · حداکثر ۱٫۲ مگابایت</small>
+            </section>
+
+            {/* ۳ — متن */}
+            <section className={st.card}>
+              <header className={st.cardHead}>
+                <span className={st.step}>۳</span>
+                <div>
+                  <h2>متن سفرنامه</h2>
+                  <p>خط اول به‌صورت برجسته نمایش داده می‌شود؛ با یک جملهٔ جذاب شروع کن.</p>
+                </div>
+              </header>
+              <div className={st.field}>
+                <label htmlFor="f-body" className={st.sr}>متن سفرنامه</label>
+                <textarea
+                  id="f-body"
+                  rows={12}
+                  value={body}
+                  maxLength={10000}
+                  aria-invalid={errors.body || undefined}
+                  onChange={(e) => {
+                    B(e.target.value);
+                    if (errors.body) setErrors((x) => ({ ...x, body: false }));
+                  }}
+                  placeholder="از اینکه چرا این سفر را رفتی، چه دیدی و چه حسی داشتی بنویس…"
+                />
+                <div className={st.meta}>
+                  {errors.body ? <span className={st.err}>متن سفرنامه را بنویس.</span> : <small>{fa(words)} کلمه · حدود {fa(minutes)} دقیقه مطالعه</small>}
+                  <small>{fa(body.length)} / {fa(10000)}</small>
+                </div>
+              </div>
+            </section>
+
+            {/* ۴ — آلبوم */}
+            <section className={st.card} aria-label="ویرایش تصاویر سفرنامه">
+              <header className={st.cardHead}>
+                <span className={st.step}>۴</span>
+                <div>
+                  <h2>آلبوم سفر</h2>
+                  <p>عکس‌ها را اضافه، جایگزین یا حذف کن · هر عکس تا ۳۰۰ کیلوبایت.</p>
+                </div>
+                <span className={st.counter}>{fa(photos.length)} / {fa(6)}</span>
+              </header>
+              <div className={st.grid}>
+                {photos.map((url, i) => (
+                  <div className={st.tile} key={i}>
+                    <Photo src={url} alt={`عکس آلبوم ${fa(i + 1)}`} />
+                    <span className={st.tileNum}>{fa(i + 1)}</span>
+                    <div className={st.tileTools}>
+                      <label className={st.tool} title="جایگزینی عکس">
+                        <Ico name="swap" size={16} />
+                        <span className={st.sr}>جایگزینی عکس {fa(i + 1)}</span>
+                        <input
+                          className={st.sr}
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => {
+                            const input = e.currentTarget;
+                            readPhoto(input.files?.[0], (next) => setPhotos((old) => old.map((x, j) => (j === i ? next : x))));
+                            input.value = "";
+                          }}
+                        />
+                      </label>
+                      <button type="button" className={st.tool} title="حذف عکس" aria-label={`حذف عکس ${fa(i + 1)}`} onClick={() => setPhotos((old) => old.filter((_, j) => j !== i))}>
+                        <Ico name="trash" size={16} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                {photos.length < 6 && (
+                  <label className={st.add}>
+                    <Ico name="plus" size={22} />
+                    <span>افزودن عکس</span>
+                    <input
+                      className={st.sr}
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const input = e.currentTarget;
+                        readPhoto(input.files?.[0], (url) => setPhotos((old) => (old.length < 6 ? [...old, url] : old)));
+                        input.value = "";
+                      }}
+                    />
+                  </label>
+                )}
+              </div>
+            </section>
+
+            {/* ۵ — خاطرات روزانه */}
+            {journal.length > 0 && (
+              <section className={st.card}>
+                <header className={st.cardHead}>
+                  <span className={st.step}>۵</span>
+                  <div>
+                    <h2>عکس خاطرات روزانه</h2>
+                    <p>برای هر روز یک عکس انتخاب کن تا کنار خاطرهٔ همان روز نمایش داده شود.</p>
+                  </div>
+                </header>
+                <ul className={st.days}>
+                  {journal.map((entry, i) => (
+                    <li className={st.day} key={i}>
+                      <div className={st.dayThumb}>
+                        {entry.photo ? (
+                          <>
+                            <Photo src={entry.photo} alt={entry.title} />
+                            <div className={st.tileTools}>
+                              <label className={st.tool} title="جایگزینی عکس">
+                                <Ico name="swap" size={16} />
+                                <span className={st.sr}>جایگزینی عکس روز {fa(entry.day)}</span>
+                                <input
+                                  className={st.sr}
+                                  type="file"
+                                  accept="image/*"
+                                  onChange={(e) => {
+                                    const input = e.currentTarget;
+                                    readPhoto(input.files?.[0], (url) => patchJournal(i, url));
+                                    input.value = "";
+                                  }}
+                                />
+                              </label>
+                              <button type="button" className={st.tool} title="حذف عکس" aria-label={`حذف عکس روز ${fa(entry.day)}`} onClick={() => patchJournal(i)}>
+                                <Ico name="trash" size={16} />
+                              </button>
+                            </div>
+                          </>
+                        ) : (
+                          <label className={st.add}>
+                            <Ico name="image" size={20} />
+                            <span>افزودن عکس</span>
+                            <input
+                              className={st.sr}
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => {
+                                const input = e.currentTarget;
+                                readPhoto(input.files?.[0], (url) => patchJournal(i, url));
+                                input.value = "";
+                              }}
+                            />
+                          </label>
+                        )}
+                      </div>
+                      <div className={st.dayInfo}>
+                        <span className={st.dayTag}>روز {fa(entry.day)}</span>
+                        <strong>{entry.title}</strong>
+                        {entry.text && <p>{entry.text}</p>}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             )}
-            {previous.status === "published" && (
-              <>
-                <button
-                  type="button"
-                  className="button secondary"
-                  onClick={() => changeStatus("draft")}
-                >
+
+            {/* نوار عملیات */}
+            <div className={st.bar}>
+              <span className={st.barInfo}>
+                {dirty ? <><i className={st.dot} />تغییرات ذخیره‌نشده</> : <><Ico name="check" size={16} />همه‌چیز ذخیره است</>}
+              </span>
+              <div className={st.barActions}>
+                <button type="button" className="button secondary" onClick={() => setPreviewOpen(true)}>
+                  <Ico name="eye" size={18} />
+                  پیش‌نمایش
+                </button>
+                {!isPublished && (
+                  <button type="button" className="button secondary" onClick={() => save(false)}>
+                    ذخیره پیش‌نویس
+                  </button>
+                )}
+                <button className="button">
+                  {isPublished ? "ذخیره تغییرات" : "انتشار سفرنامه"}
+                  <Ico name="arrow" size={18} />
+                </button>
+              </div>
+            </div>
+          </form>
+
+          {/* بخش حساس */}
+          <section className={st.danger} aria-label="عملیات حساس">
+            <div>
+              <h2>مدیریت سفرنامه</h2>
+              <p>{isPublished ? "با لغو انتشار، سفرنامه از دید دیگران پنهان و به پیش‌نویس‌ها برگردانده می‌شود." : "این سفرنامه هنوز منتشر نشده و فقط برای خودت قابل مشاهده است."}</p>
+            </div>
+            <div className={st.dangerActions}>
+              {isPublished && (
+                <button type="button" className="button secondary" onClick={() => changeStatus("draft")}>
                   لغو انتشار
                 </button>
-                <button
-                  type="button"
-                  className="button secondary"
-                  onClick={() => {
-                    if (window.confirm("این سفرنامه برای همیشه حذف شود؟"))
-                      deleteStory();
-                  }}
-                >
+              )}
+              {confirmDelete ? (
+                <span className={st.confirm}>
+                  <b>این سفرنامه برای همیشه حذف شود؟</b>
+                  <button type="button" className={st.delete} onClick={deleteStory}>بله، حذف شود</button>
+                  <button type="button" className="button secondary" onClick={() => setConfirmDelete(false)}>انصراف</button>
+                </span>
+              ) : (
+                <button type="button" className={st.deleteGhost} onClick={() => setConfirmDelete(true)}>
+                  <Ico name="trash" size={16} />
                   حذف سفرنامه
                 </button>
-              </>
-            )}
-            <button
-              type="button"
-              className="button secondary"
-              onClick={() => V(!preview)}
-            >
-              {preview ? "بستن پیش‌نمایش" : "پیش‌نمایش"}
+              )}
+            </div>
+          </section>
+        </div>
+
+        {/* ستون کناری: کارت زنده + چک‌لیست */}
+        <aside className={st.aside}>
+          <div className={st.mini}>
+            <div className={st.miniCover}>
+              <Photo src={image} alt="" />
+              <span className={st.miniCity}><Ico name="pin" size={13} />{city.trim() || "شهر سفر"}</span>
+            </div>
+            <div className={st.miniBody}>
+              <small>پیش‌نمایش کارت سفرنامه</small>
+              <h3>{title.trim() || "عنوان سفرنامه"}</h3>
+              <p>{body.trim() ? body.trim().slice(0, 110) + (body.trim().length > 110 ? "…" : "") : "با نوشتن متن، خلاصهٔ آن اینجا دیده می‌شود."}</p>
+              <div className={st.miniFoot}>
+                <span>{author}</span>
+                <span>{fa(photos.length)} عکس · {fa(journal.length)} روز</span>
+              </div>
+            </div>
+            <button type="button" className={`button ${st.miniBtn}`} onClick={() => setPreviewOpen(true)}>
+              <Ico name="eye" size={18} />
+              پیش‌نمایش کامل صفحه
             </button>
           </div>
-        </form>
-        <aside className="panel">
-          {image.startsWith("data:") ? (
-            <img className="mini-cover" src={image} alt="کاور سفرنامه" />
-          ) : (
-            <Picture className="mini-cover" image={image} />
-          )}
-          <h2>{title || "تصویر جلد سفرنامه"}</h2>
-          {preview && (
-            <>
-              <p className="muted">
-                {city} · {data.user?.name || previous.author}
-              </p>
-              <p className="preserve">
-                {body || "متن سفرنامه هنوز وارد نشده است."}
-              </p>
-            </>
-          )}
+          <div className={st.check}>
+            <h3>{ready ? "آمادهٔ انتشار است" : "برای انتشار کامل کن"}</h3>
+            <ul>
+              {checklist.map((c) => (
+                <li key={c.label} className={c.done ? st.done : ""}>
+                  <span className={st.tick}>{c.done && <Ico name="check" size={12} />}</span>
+                  {c.label}
+                  {!c.required && <small>اختیاری</small>}
+                </li>
+              ))}
+            </ul>
+          </div>
         </aside>
       </div>
+
+      {previewOpen && <PreviewModal story={draftStory} avatar={avatar} onClose={closePreview} />}
     </div>
   );
 }
