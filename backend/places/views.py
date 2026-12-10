@@ -1,9 +1,7 @@
 from django.db import connection
 from django.http import JsonResponse
 
-
 ALLOWED_BUDGET_LEVELS = {"economical", "normal", "luxury"}
-
 
 def fetch_all(query, params=None):
     with connection.cursor() as cursor:
