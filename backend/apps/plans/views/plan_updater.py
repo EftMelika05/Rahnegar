@@ -1,6 +1,6 @@
 
 import json
-from datetime import date, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.http import JsonResponse
@@ -8,6 +8,7 @@ from django.views.decorators.http import require_http_methods
 from django.db import connection, transaction, IntegrityError
 from .plan_validation import validate_daily_schedule
 from .plan_validation import validate_plan_places
+from .route_service import get_route
 
 
 BUDGET_MAP = {
@@ -58,6 +59,17 @@ def update_plan(request, plan_id):
             "message": "شناسه برنامه معتبر نیست."
         }, status=400)
     
+    # مدت سفر پس از ساخت پلن ثابت است؛ تعداد روزها از دیتابیس خوانده می‌شود.
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT day_count FROM plan_cards WHERE plan_card_id = %s AND creator_user_id = %s",
+            [plan_id, user_id],
+        )
+        stored_plan = cursor.fetchone()
+    if not stored_plan:
+        return JsonResponse({"success": False, "message": "برنامه پیدا نشد یا اجازه ویرایش آن را ندارید."}, status=404)
+    fixed_days = stored_plan[0]
+
     # 2. دریافت اطلاعات ارسالی
     try:
         data = json.loads(request.body)
@@ -77,12 +89,12 @@ def update_plan(request, plan_id):
     title = data.get("title")
     description = data.get("description", "")
     start = data.get("start")
-    end = data.get("end")
-    days = data.get("days")
+    # end و days از سمت کاربر قابل تغییر نیستند.
+    days = fixed_days
     budget = data.get("budget")
     travel_type = data.get("type")
     outside = data.get("outside")
-    day_themes = data.get("dayThemes", [])
+    # dayThemes intentionally ignored: themes are immutable after generation.
     wanted = data.get("wanted", [])
     activities = data.get("activities", [])
 
@@ -105,12 +117,6 @@ def update_plan(request, plan_id):
             "message": "توضیحات برنامه بیش از حد طولانی است."
         }, status=400)
 
-    if not isinstance(days, int) or isinstance(days, bool) or not 1 <= days <= 14:
-        return JsonResponse({
-            "success": False,
-            "message": "تعداد روزها باید بین ۱ تا ۱۴ باشد."
-        }, status=400)
-
     if not isinstance(outside, bool):
         return JsonResponse({
             "success": False,
@@ -131,12 +137,6 @@ def update_plan(request, plan_id):
             "message": "بودجه معتبر نیست."
         }, status=400)
 
-    if not isinstance(day_themes, list) or len(day_themes) != days:
-        return JsonResponse({
-            "success": False,
-            "message": "تم‌های روزانه معتبر نیستند."
-        }, status=400)
-
     if not isinstance(wanted, list) or not isinstance(activities, list):
         return JsonResponse({
             "success": False,
@@ -146,18 +146,13 @@ def update_plan(request, plan_id):
     # 5. بررسی تاریخ‌ها
     try:
         start_date = date.fromisoformat(start)
-        end_date = date.fromisoformat(end)
+        end_date = start_date + timedelta(days=days - 1)
     except (ValueError, TypeError):
         return JsonResponse({
             "success": False,
             "message": "تاریخ شروع یا پایان معتبر نیست."
         }, status=400)
 
-    if end_date < start_date or (end_date - start_date).days + 1 != days:
-        return JsonResponse({
-            "success": False,
-            "message": "بازه تاریخ با تعداد روزهای برنامه مطابقت ندارد."
-        }, status=400)
 
     prepared_activities = []
     place_ids = set()
@@ -175,6 +170,9 @@ def update_plan(request, plan_id):
             activity_kind = activity.get("kind")
             place_id = activity.get("place")
 
+            if isinstance(place_id, bool):
+                raise ValueError("شناسه مکان معتبر نیست.")
+
             if not isinstance(activity_title, str) or not activity_title.strip():
                 raise ValueError("عنوان فعالیت معتبر نیست.")
 
@@ -191,10 +189,10 @@ def update_plan(request, plan_id):
             if not isinstance(activity_kind, str) or not activity_kind.strip():
                 raise ValueError("نوع فعالیت معتبر نیست.")
 
-            if place_id is None:
-                raise ValueError("برای هر فعالیت باید یک مکان انتخاب شود.")
+            if place_id is None and activity_kind.strip() not in ("صبحانه", "ناهار", "شام"):
+                raise ValueError("برای فعالیت گردش باید مکان انتخاب شود.")
 
-            place_id = int(place_id)
+            place_id = int(place_id) if place_id is not None else None
 
             start_time = parse_time(activity.get("time"))
             end_time = parse_time(activity.get("endTime"))
@@ -215,7 +213,8 @@ def update_plan(request, plan_id):
                 if not distance.is_finite() or distance < 0:
                     raise ValueError("فاصله فعالیت معتبر نیست.")
 
-            place_ids.add(place_id)
+            if place_id is not None:
+                place_ids.add(place_id)
 
             prepared_activities.append({
                 "title": activity_title.strip(),
@@ -229,13 +228,53 @@ def update_plan(request, plan_id):
                 "sort_order": index,
             })
 
-        validate_daily_schedule(prepared_activities, days)
-
-        wanted_ids = {int(item) for item in wanted}
+        parsed_wanted = []
+        for item in wanted:
+            if isinstance(item, bool):
+                raise ValueError("شناسه مکان انتخابی معتبر نیست.")
+            parsed_id = int(item)
+            if parsed_id <= 0:
+                raise ValueError("شناسه مکان انتخابی معتبر نیست.")
+            parsed_wanted.append(parsed_id)
+        if len(parsed_wanted) != len(set(parsed_wanted)):
+            raise ValueError("مکان تکراری در فهرست انتخابی وجود دارد.")
+        wanted_ids = set(parsed_wanted)
         place_ids.update(wanted_ids)
 
-        if len(set(wanted_ids)) != len(wanted_ids):
-            raise ValueError("مکان تکراری یا نامعتبر در فهرست انتخابی وجود دارد.")
+        # After the user finishes editing (including choosing a new meal venue),
+        # ensure every consecutive activity has enough time for the road journey.
+        if place_ids:
+            placeholders = ", ".join(["%s"] * len(place_ids))
+            with connection.cursor() as route_cursor:
+                route_cursor.execute(
+                    f"SELECT place_id, latitude, longitude FROM places WHERE place_id IN ({placeholders})",
+                    list(place_ids),
+                )
+                route_places = {
+                    row[0]: {"id": str(row[0]), "latitude": row[1], "longitude": row[2]}
+                    for row in route_cursor.fetchall()
+                }
+
+            for day_number in range(1, days + 1):
+                day_items = sorted(
+                    [item for item in prepared_activities if item["day"] == day_number],
+                    key=lambda item: item["start_time"],
+                )
+                previous = None
+                for current in day_items:
+                    if previous and previous.get("place_id") in route_places and current.get("place_id") in route_places:
+                        route = get_route(route_places[previous["place_id"]], route_places[current["place_id"]])
+                        required_start = datetime.combine(date.today(), previous["end_time"]) + timedelta(minutes=route["duration_minutes"])
+                        current_start = datetime.combine(date.today(), current["start_time"])
+                        if current_start < required_start:
+                            shift = required_start - current_start
+                            current["start_time"] = (current_start + shift).time()
+                            current["end_time"] = (datetime.combine(date.today(), current["end_time"]) + shift).time()
+                        current["distance"] = route["distance_km"]
+                        current["travel_minutes"] = route["duration_minutes"]
+                    previous = current
+
+        validate_daily_schedule(prepared_activities, days)
 
     except (ValueError, TypeError, InvalidOperation) as error:
         return JsonResponse({
@@ -254,7 +293,8 @@ def update_plan(request, plan_id):
                     """
                     SELECT
                         pc.province_id,
-                        pc.travel_type_id
+                        pc.travel_type_id,
+                        pc.day_count
                     FROM plan_cards pc
                     WHERE pc.plan_card_id = %s
                       AND pc.creator_user_id = %s
@@ -272,6 +312,8 @@ def update_plan(request, plan_id):
                     }, status=404)
 
                 province_id = plan_row[0]
+                if plan_row[2] != fixed_days:
+                    return JsonResponse({"success": False, "message": "مدت برنامه تغییر کرده است؛ صفحه را تازه‌سازی کنید."}, status=409)
 
                 # 9. دریافت نوع سفر
                 cursor.execute(
@@ -309,50 +351,23 @@ def update_plan(request, plan_id):
                         "message": str(error)
                     }, status=400)
                 
-                # 11. دریافت شناسه تم‌ها
-                theme_ids_by_day = {}
-
-                for day_number, themes in enumerate(day_themes, start=1):
-
-                    if not isinstance(themes, list):
-                        return JsonResponse({
-                            "success": False,
-                            "message": "ساختار تم روزانه معتبر نیست."
-                        }, status=400)
-
-                    theme_ids = []
-
-                    for theme in themes:
-
-                        if not isinstance(theme, str):
-                            return JsonResponse({
-                                "success": False,
-                                "message": "نام تم معتبر نیست."
-                            }, status=400)
-
-                        if theme == "ترکیبی":
-                            continue
-
-                        cursor.execute(
-                            """
-                            SELECT theme_id
-                            FROM theme_categories
-                            WHERE title = %s
-                            """,
-                            [theme]
-                        )
-
-                        result = cursor.fetchone()
-
-                        if not result:
-                            return JsonResponse({
-                                "success": False,
-                                "message": f"تم {theme} پیدا نشد."
-                            }, status=400)
-
-                        theme_ids.append(result[0])
-
-                    theme_ids_by_day[day_number] = theme_ids
+                # تم‌های روز پس از تولید برنامه قابل ویرایش نیستند.
+                # پیش از بازسازی روزها، شناسه تم‌های ذخیره‌شده را حفظ می‌کنیم.
+                theme_ids_by_day = {day: [] for day in range(1, days + 1)}
+                cursor.execute(
+                    """
+                    SELECT dp.day_number, dptc.theme_id
+                    FROM daily_plans dp
+                    LEFT JOIN daily_plan_theme_categories dptc
+                        ON dptc.daily_plan_id = dp.daily_plan_id
+                    WHERE dp.plan_card_id = %s
+                    ORDER BY dp.day_number, dptc.theme_id
+                    """,
+                    [plan_id],
+                )
+                for day_number, theme_id in cursor.fetchall():
+                    if theme_id is not None and day_number in theme_ids_by_day:
+                        theme_ids_by_day[day_number].append(theme_id)
 
                 # 12. به‌روزرسانی اطلاعات اصلی برنامه
                 cursor.execute(

@@ -143,7 +143,7 @@ def get_plan_detail(request, plan_id):
                 day_themes[day_number].append(theme_title)
 
         plan["dayThemes"] = [
-            day_themes[day]
+            day_themes[day] if day_themes[day] else ["ترکیبی"]
             for day in range(1, plan["days"] + 1)
         ]
 

@@ -15,7 +15,7 @@ import {
   Wallet,
 } from "lucide-react";
 
-import { fa, plans, places, type Plan } from "@/lib/data";
+import { fa, plans, places, type Activity, type Plan } from "@/lib/data";
 import { useStore, put, uid } from "@/lib/state";
 
 import {
@@ -39,7 +39,6 @@ import { clonePlan, newTrip } from "@/lib/tripFlow";
 import { ThemeIcon } from "./ThemeIcon";
 import s from "./TripStudio.module.css";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "/backend-api";
 const today = todayISO;
 
 type ApiProvince = {
@@ -57,17 +56,16 @@ type ApiPlace = {
   cover_image: string | null;
 };
 
-function getCookie(name: string) {
-  if (typeof document === "undefined") return "";
-
-  const value = `; ${document.cookie}`;
-  const parts = value.split(`; ${name}=`);
-
-  if (parts.length === 2) {
-    return decodeURIComponent(parts.pop()!.split(";").shift() || "");
+async function getCsrfToken(): Promise<string> {
+  const response = await fetch("/backend-api/accounts/csrf/", {
+    method: "GET",
+    credentials: "include",
+  });
+  const result = await response.json();
+  if (!response.ok || !result.csrfToken) {
+    throw new Error("دریافت اطلاعات امنیتی از سرور ناموفق بود.");
   }
-
-  return "";
+  return result.csrfToken as string;
 }
 
 export function Builder() {
@@ -83,13 +81,13 @@ export function Builder() {
     ...publicPlans(data.published),
   ].find((p) => p.id === id);
 
-const [plan, E] = useState<Plan | null>(null);
-const [city, C] = useState<string>(
-  cities.includes("کرمان") ? "کرمان" : cities[0] || "کرمان",
-);
+  const [plan, E] = useState<Plan | null>(null);
+  const [city, C] = useState<string>(
+    cities.includes("کرمان") ? "کرمان" : cities[0] || "کرمان",
+  );
 
-  const [start, S] = useState(today);
-  const [end, F] = useState(today);
+  const [start, S] = useState(today());
+  const [end, F] = useState(today());
   const [budget, B] = useState("معمولی");
   const [type, T] = useState("دونفره");
   const [outside, O] = useState(false);
@@ -334,12 +332,13 @@ const [city, C] = useState<string>(
     setGenerating(true);
 
     try {
+      const csrfToken = await getCsrfToken();
       const response = await fetch("/backend-api/plans/generate/", {
         method: "POST",
         credentials: "include",
         headers: {
           "Content-Type": "application/json",
-          "X-CSRFToken": getCookie("csrftoken"),
+          "X-CSRFToken": csrfToken,
         },
         body: JSON.stringify(payload),
       });
@@ -353,24 +352,49 @@ const [city, C] = useState<string>(
       const backendPlan = result.plan;
 
       // تبدیل شناسه عددی مکان‌ها به slug
-      const activities = backendPlan.activities.map((activity: any) => {
-        const matchedPlace =
-          activity.place !== null
-            ? apiPlaceById.get(String(activity.place))
-            : undefined;
+      const activities: Activity[] = backendPlan.activities.map(
+        (activity: any): Activity => {
+          const matchedPlace =
+            activity.place !== null
+              ? apiPlaceById.get(String(activity.place))
+              : undefined;
 
-        return {
-          id: String(activity.id),
-          day: Number(activity.day),
-          title: activity.title,
-          time: activity.time,
-          endTime: activity.endTime || undefined,
-          duration: activity.duration,
-          kind: activity.kind,
-          distance: activity.distance ?? undefined,
-          place: matchedPlace?.slug,
-        };
-      });
+          const mealOptions = (activity.mealOptions || [])
+            .map((option: any) => {
+              const optionPlace = option.place;
+              const mappedOptionPlace = optionPlace
+                ? apiPlaceById.get(String(optionPlace.id))
+                : undefined;
+              return {
+                label: String(option.label || "پیشنهاد"),
+                place: mappedOptionPlace?.slug,
+                title: String(
+                  optionPlace?.title || optionPlace?.name || "مکان غذایی",
+                ),
+                distance: option.distance ?? undefined,
+                travelMinutes: option.travelMinutes ?? undefined,
+                routeSource: option.routeSource || undefined,
+              };
+            })
+            .filter((option: any) => Boolean(option.place));
+
+          return {
+            id: String(activity.id),
+            day: Number(activity.day),
+            title: activity.title,
+            time: activity.time,
+            endTime: activity.endTime || undefined,
+            duration: activity.duration,
+            kind: activity.kind,
+            distance: activity.distance ?? undefined,
+            travelMinutes: activity.travelMinutes ?? undefined,
+            routeSource: activity.routeSource || undefined,
+            fullDay: Boolean(activity.fullDay),
+            mealOptions,
+            place: matchedPlace?.slug,
+          };
+        },
+      );
 
       // تبدیل wanted دریافتی از بک‌اند به slug
       const wantedSlugs = (backendPlan.wanted || [])
@@ -401,6 +425,12 @@ const [city, C] = useState<string>(
         dayThemes: backendPlan.dayThemes || [],
         wanted: wantedSlugs,
         activities,
+        backendGenerated: true,
+        warnings: backendPlan.warnings || [],
+        missingWanted: (backendPlan.missingWanted || []).map((item: any) => ({
+          id: apiPlaceById.get(String(item.id))?.slug || String(item.id),
+          title: String(item.title || "مکان ضروری"),
+        })),
       };
 
       E({
@@ -423,34 +453,263 @@ const [city, C] = useState<string>(
     }
   }
 
-  function save(run: boolean) {
+  function toBackendPlan(current: Plan) {
+    const wantedIds = (current.wanted || []).map(
+      (slug) => apiPlaceBySlug.get(slug)?.place_id,
+    );
+    if (wantedIds.some((value) => typeof value !== "number")) {
+      throw new Error("شناسه یکی از مکان‌های ضروری در اطلاعات سرور پیدا نشد.");
+    }
+
+    const activities = current.activities.map((activity) => {
+      const placeId = activity.place
+        ? apiPlaceBySlug.get(activity.place)?.place_id
+        : null;
+      if (activity.place && typeof placeId !== "number") {
+        throw new Error(
+          `شناسه مکان «${activity.title}» در اطلاعات سرور پیدا نشد.`,
+        );
+      }
+      return {
+        title: activity.title,
+        day: activity.day,
+        kind: activity.kind || "گردش",
+        place: placeId,
+        time: activity.time,
+        endTime: activity.endTime,
+        distance: activity.distance ?? null,
+      };
+    });
+
+    return {
+      title: current.title,
+      description: current.description || "",
+      city: current.city,
+      start: current.start,
+      end: current.end,
+      days: current.days,
+      budget: current.budget,
+      type: current.type,
+      outside: Boolean(current.outside),
+      wanted: wantedIds,
+      dayThemes: current.dayThemes || [],
+      activities,
+    };
+  }
+
+  async function persistBackendPlan(current: Plan): Promise<Plan> {
+    if (!apiPlaces.length) {
+      throw new Error("فهرست مکان‌های استان هنوز از سرور دریافت نشده است.");
+    }
+    const payload = toBackendPlan(current);
+    const csrfToken = await getCsrfToken();
+    let serverId = current.serverId;
+
+    if (!serverId) {
+      const saveResponse = await fetch("/backend-api/plans/save/", {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": csrfToken,
+        },
+        body: JSON.stringify({ plan: payload }),
+      });
+      const saved = await saveResponse.json();
+      if (!saveResponse.ok || !saved.success || !saved.plan_card_id) {
+        throw new Error(saved.message || "ذخیره برنامه در سرور ناموفق بود.");
+      }
+      serverId = Number(saved.plan_card_id);
+      E({ ...current, serverId });
+    }
+
+    // The update endpoint recalculates route times after venue choices and manual edits.
+    const updateResponse = await fetch(
+      `/backend-api/plans/${serverId}/update/`,
+      {
+        method: "PUT",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": csrfToken,
+        },
+        body: JSON.stringify(payload),
+      },
+    );
+    const updated = await updateResponse.json();
+    if (!updateResponse.ok || !updated.success) {
+      throw new Error(
+        updated.message || "محاسبه مجدد زمان‌بندی در سرور ناموفق بود.",
+      );
+    }
+
+    const detailResponse = await fetch(`/backend-api/plans/${serverId}/`, {
+      method: "GET",
+      credentials: "include",
+      cache: "no-store",
+    });
+    const detailResult = await detailResponse.json();
+    if (!detailResponse.ok || !detailResult.success || !detailResult.plan) {
+      throw new Error(
+        detailResult.message || "دریافت برنامه ذخیره‌شده ناموفق بود.",
+      );
+    }
+
+    const detail = detailResult.plan;
+    const oldActivities = new Map<string, Plan["activities"]>();
+    current.activities.forEach((activity) => {
+      const key = `${activity.day}|${activity.kind}|${activity.place || ""}`;
+      oldActivities.set(key, [...(oldActivities.get(key) || []), activity]);
+    });
+    const refreshedActivities = (detail.activities || []).map(
+      (activity: any) => {
+        const slug = activity.place
+          ? apiPlaceById.get(String(activity.place))?.slug
+          : undefined;
+        const key = `${activity.day}|${activity.kind}|${slug || ""}`;
+        const previous = oldActivities.get(key)?.shift();
+        return {
+          ...previous,
+          id: previous?.id || String(activity.id),
+          day: Number(activity.day),
+          title: activity.title,
+          time: activity.time,
+          endTime: activity.endTime || undefined,
+          duration: activity.duration || previous?.duration || "",
+          kind: activity.kind,
+          distance: activity.distance ?? undefined,
+          travelMinutes: undefined,
+          routeSource: undefined,
+          place: slug,
+        };
+      },
+    );
+
+    return {
+      ...current,
+      serverId,
+      title: detail.title || current.title,
+      description: detail.description ?? current.description,
+      start: detail.start || current.start,
+      end: detail.end || current.end,
+      activities: refreshedActivities,
+      dayThemes: detail.dayThemes || current.dayThemes,
+      wanted: (detail.wanted || [])
+        .map((placeId: string) => apiPlaceById.get(String(placeId))?.slug)
+        .filter((slug: string | undefined): slug is string => Boolean(slug)),
+    };
+  }
+
+  function reflowDay(current: Plan, day: number): Plan {
+    const dayItems = current.activities
+      .filter((activity) => activity.day === day)
+      .sort((a, b) => a.time.localeCompare(b.time));
+    if (!dayItems.length) return current;
+
+    const toMinutes = (value: string) => {
+      const [hours, minutes] = value.split(":").map(Number);
+      return hours * 60 + minutes;
+    };
+    const toTime = (value: number) =>
+      `${String(Math.floor(value / 60)).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}`;
+    const revised = new Map<string, { time: string; endTime: string }>();
+    let previousEnd = toMinutes(dayItems[0].endTime || dayItems[0].time);
+
+    for (let index = 1; index < dayItems.length; index += 1) {
+      const activity = dayItems[index];
+      const originalStart = toMinutes(activity.time);
+      const originalEnd = toMinutes(activity.endTime || activity.time);
+      const duration = Math.max(0, originalEnd - originalStart);
+      const requiredStart =
+        previousEnd + Math.max(0, activity.travelMinutes || 0);
+      const nextStart = Math.max(originalStart, requiredStart);
+      revised.set(activity.id, {
+        time: toTime(nextStart),
+        endTime: toTime(nextStart + duration),
+      });
+      previousEnd = nextStart + duration;
+    }
+
+    return {
+      ...current,
+      activities: current.activities.map((activity) => {
+        const times = revised.get(activity.id);
+        return times ? { ...activity, ...times } : activity;
+      }),
+    };
+  }
+
+  async function finishDayEditing(day: number) {
+    if (!plan) return;
+    const locallyReflowed = reflowDay(plan, day);
+    E(locallyReflowed);
+    if (locallyReflowed.backendGenerated && locallyReflowed.serverId) {
+      try {
+        const refreshed = await persistBackendPlan(locallyReflowed);
+        E(refreshed);
+        notice("انتخاب‌ها ذخیره و زمان‌بندی مسیرها دوباره محاسبه شد.");
+      } catch (error) {
+        notice(
+          error instanceof Error
+            ? error.message
+            : "محاسبه مجدد برنامه ناموفق بود.",
+        );
+        throw error;
+      }
+    } else {
+      notice(
+        "ویرایش روز انجام شد؛ زمان مسیرها هنگام ذخیره نهایی با سرور بررسی می‌شود.",
+      );
+    }
+  }
+
+  async function save(run: boolean) {
     if (
       !plan ||
       !valid(plan) ||
       !validSchedule(plan) ||
-      plan.activities.some((a) => a.endTime && a.endTime <= a.time)
+      plan.activities.some(
+        (activity) => activity.endTime && activity.endTime <= activity.time,
+      )
     ) {
-      return notice("مکان همه وعده‌ها و ترتیب ساعت فعالیت‌ها را بررسی کن.");
+      return notice("مکان وعده‌ها و ترتیب ساعت فعالیت‌ها را بررسی کن.");
     }
 
     if (run && data.active) {
       return notice("ابتدا سفر فعلی را پایان بده.");
     }
+    if (plan.backendGenerated && placesLoading) {
+      return notice("لطفاً صبر کن تا فهرست مکان‌های استان دریافت شود.");
+    }
 
-    const copy = clonePlan(plan, false, uid);
+    try {
+      let finalPlan = plan;
+      if (plan.backendGenerated) {
+        finalPlan = await persistBackendPlan(plan);
+        E(finalPlan);
+      }
 
-    E(copy);
+      const copy = clonePlan(finalPlan, false, uid);
+      E(copy);
+      update((currentData) => ({
+        ...currentData,
+        custom: put(currentData.custom, copy),
+        active: run ? newTrip(copy, uid) : currentData.active,
+      }));
 
-    update((d) => ({
-      ...d,
-      custom: put(d.custom, copy),
-      active: run ? newTrip(copy, uid) : d.active,
-    }));
-
-    if (run) {
-      router.push("/active-trip");
-    } else {
-      notice("برنامه ذخیره شد.");
+      if (run) {
+        router.push("/active-trip");
+      } else {
+        notice(
+          plan.backendGenerated
+            ? "برنامه در حساب کاربری ذخیره شد."
+            : "برنامه در این مرورگر ذخیره شد.",
+        );
+      }
+    } catch (error) {
+      notice(
+        error instanceof Error ? error.message : "ذخیره برنامه ناموفق بود.",
+      );
     }
   }
 
@@ -787,21 +1046,42 @@ const [city, C] = useState<string>(
               </div>
             </div>
 
-            {(plan.wanted || []).some(
-              (id) => !plan.activities.some((a) => a.place === id),
-            ) && (
-              <p className={s.warning}>
-                برخی مکان‌های ضروری در برنامه جا نشده‌اند؛ با تغییر مکان
-                فعالیت‌ها یا افزایش تعداد روزها آن‌ها را اضافه کن.
+            {plan.warnings?.map((warning, index) => (
+              <p className={s.warning} key={`plan-warning-${index}`}>
+                {warning}
               </p>
+            ))}
+
+            {plan.missingWanted?.length ? (
+              <p className={s.warning}>
+                مکان‌های ضروری زمان‌بندی‌نشده:{" "}
+                {plan.missingWanted.map((item) => item.title).join("، ")}.
+              </p>
+            ) : (
+              (plan.wanted || []).some(
+                (wantedId) =>
+                  !plan.activities.some(
+                    (activity) => activity.place === wantedId,
+                  ),
+              ) && (
+                <p className={s.warning}>
+                  برخی مکان‌های ضروری در برنامه جا نشده‌اند؛ جزئیات محدودیت
+                  زمانی را بررسی کن.
+                </p>
+              )
             )}
 
-            <ActivityEditor plan={plan} onChange={E} />
+            <ActivityEditor
+              plan={plan}
+              onChange={E}
+              onFinish={finishDayEditing}
+              availablePlaceSlugs={Array.from(apiPlaceBySlug.keys())}
+            />
 
             <p className={s.hint}>
-              موقعیت‌های جدید در حد شهر هستند؛ ساعت بازدید، سرو صبحانه، مسیر و
-              ساعت کاری رستوران‌ها را قبل از سفر بررسی کن. اگر مکانی ثبت نشده
-              باشد، آن روز قابل تأیید نیست.
+              زمان‌های مسیر براساس اطلاعات سرویس مسیریابی تخمین زده می‌شوند. پس
+              از پایان ویرایش و ذخیره برنامه، سرور فاصله و زمان مسیرها را دوباره
+              بررسی می‌کند.
             </p>
 
             <div className={s.bottom}>
