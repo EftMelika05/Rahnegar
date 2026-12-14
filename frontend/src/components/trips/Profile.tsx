@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
@@ -21,6 +21,7 @@ import {
   Save,
   X,
   LogOut,
+  Ban,
 } from "lucide-react";
 
 import { fa, places, plans, stories, type Plan, type Story } from "@/lib/data";
@@ -46,16 +47,52 @@ const mainTabs = [
   { id: "stories", label: "سفرنامه‌ها", icon: NotebookPen },
 ] as const;
 
+async function readApiResponse<T>(
+  response: Response,
+  endpoint: string,
+  allowNotFound = false,
+): Promise<T> {
+  const responseText = await response.text();
+  let result: any;
+
+  try {
+    result = responseText ? JSON.parse(responseText) : {};
+  } catch {
+    const isHtml = /<!doctype html|<html[\s>]/i.test(responseText);
+
+    if (isHtml) {
+      throw new Error(
+        `به‌جای پاسخ JSON از مسیر ${endpoint} صفحه HTML دریافت شد (HTTP ${response.status}). مسیر API را بررسی کن.`,
+      );
+    }
+
+    throw new Error(`پاسخ سرور معتبر نیست (HTTP ${response.status}).`);
+  }
+
+  if (!response.ok && !(allowNotFound && response.status === 404)) {
+    throw new Error(
+      result?.message ||
+        `درخواست به ${endpoint} ناموفق بود (HTTP ${response.status}).`,
+    );
+  }
+
+  return result as T;
+}
 // دریافت CSRF Token
 async function getCsrfToken(): Promise<string> {
-  const response = await fetch("/backend-api/accounts/csrf/", {
+  const endpoint = "/backend-api/accounts/csrf/";
+  const response = await fetch(endpoint, {
     method: "GET",
     credentials: "include",
+    headers: { Accept: "application/json" },
   });
 
-  const result = await response.json();
+  const result = await readApiResponse<{ csrfToken?: string }>(
+    response,
+    endpoint,
+  );
 
-  if (!response.ok || !result.csrfToken) {
+  if (!result.csrfToken) {
     throw new Error("دریافت اطلاعات امنیتی از سرور ناموفق بود.");
   }
 
@@ -74,6 +111,111 @@ export function Profile() {
   const [accountEditing, setAccountEditing] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [activeExecution, setActiveExecution] = useState<{
+    id: string;
+    title: string;
+    currentDay: number;
+    totalDays: number;
+    startDate: string | null;
+    planCardId: string;
+  } | null>(null);
+  const [loadingExecution, setLoadingExecution] = useState(true);
+  const [cancellingExecution, setCancellingExecution] = useState(false);
+
+  // وضعیت اجرای سفر از بک‌اند خوانده می‌شود؛ منبع اصلی تشخیص سفر فعال دیتابیس است.
+  useEffect(() => {
+    if (!ready || !data.user) {
+      setLoadingExecution(false);
+      setActiveExecution(null);
+      return;
+    }
+
+    setLoadingExecution(true);
+    let mounted = true;
+
+    const loadActiveExecution = async () => {
+      try {
+        const endpoint = "/backend-api/executions/active/";
+        const response = await fetch(endpoint, {
+          method: "GET",
+          credentials: "include",
+          headers: { Accept: "application/json" },
+          cache: "no-store",
+        });
+        // پاسخ 404 یعنی در حال حاضر اجرای فعالی وجود ندارد.
+        const result = await readApiResponse<any>(response, endpoint, true);
+
+        if (!mounted) return;
+
+        if (response.ok && result.success && result.execution) {
+          setActiveExecution({
+            id: String(result.execution.id),
+            title: result.execution.title,
+            currentDay: Number(result.execution.currentDay || 1),
+            totalDays: Number(result.execution.totalDays || 1),
+            startDate: result.execution.startDate || null,
+            planCardId: String(result.execution.planCardId),
+          });
+        } else {
+          // پاسخ 404 یعنی کاربر در حال حاضر اجرای فعالی ندارد.
+          setActiveExecution(null);
+          if (response.status !== 404) {
+            console.error("Load active execution failed:", result);
+          }
+        }
+      } catch (error) {
+        if (mounted) {
+          setActiveExecution(null);
+          console.error("Load active execution error:", error);
+        }
+      } finally {
+        if (mounted) setLoadingExecution(false);
+      }
+    };
+
+    loadActiveExecution();
+    return () => {
+      mounted = false;
+    };
+  }, [ready, data.user?.id]);
+
+  const handleCancelExecution = async () => {
+    if (!activeExecution || cancellingExecution) return;
+
+    const confirmed = window.confirm(
+      `آیا از لغو سفر «${activeExecution.title}» مطمئنی؟\n\nاطلاعات و سوابق این سفر در دیتابیس باقی می‌ماند و فقط وضعیت آن به لغوشده تغییر می‌کند.`,
+    );
+    if (!confirmed) return;
+
+    try {
+      setCancellingExecution(true);
+      const csrfToken = await getCsrfToken();
+      const endpoint = `/backend-api/executions/${encodeURIComponent(activeExecution.id)}/cancel/`;
+      const response = await fetch(endpoint, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          Accept: "application/json",
+          "X-CSRFToken": csrfToken,
+        },
+      });
+      const result = await readApiResponse<any>(response, endpoint);
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "لغو اجرای سفر ناموفق بود.");
+      }
+
+      setActiveExecution(null);
+      // نسخه محلی قدیمی نیز از حالت جاری خارج می‌شود؛ رکورد دیتابیس حذف نمی‌شود.
+      update((d) => ({ ...d, active: null }));
+      notice(result.message || "اجرای سفر با موفقیت لغو شد.");
+    } catch (error) {
+      console.error("Cancel execution error:", error);
+      notice(error instanceof Error ? error.message : "خطا در ارتباط با سرور.");
+    } finally {
+      setCancellingExecution(false);
+    }
+  };
 
   const setTab = (id: (typeof mainTabs)[number]["id"]) => {
     setAccountEditing(false);
@@ -102,6 +244,11 @@ export function Profile() {
   );
 
   const activePlan = data.active?.plan ? [data.active.plan] : [];
+  const matchingActivePlan = activeExecution
+    ? activePlan.filter(
+        (plan) => String(plan.id) === activeExecution.planCardId,
+      )
+    : [];
 
   const finishedTrips = data.history
     .filter((t) => !!t.finished)
@@ -129,7 +276,6 @@ export function Profile() {
 
   // آپلود عکس پروفایل
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-
     const input = e.currentTarget;
     const file = input.files?.[0];
 
@@ -162,23 +308,18 @@ export function Profile() {
       formData.append("profile_image", file);
 
       // ارسال تصویر به بک‌اند
-      const response = await fetch(
-        "/backend-api/accounts/profile/upload-image/",
-        {
-          method: "POST",
-          credentials: "include",
-          headers: {
-            "X-CSRFToken": csrfToken,
-          },
-          body: formData,
+      const endpoint = "/backend-api/accounts/profile/upload-image/";
+      const response = await fetch(endpoint, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          Accept: "application/json",
+          "X-CSRFToken": csrfToken,
         },
-      );
+        body: formData,
+      });
 
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.message || "آپلود تصویر پروفایل ناموفق بود.");
-      }
+      const result = await readApiResponse<any>(response, endpoint);
 
       // به‌روزرسانی عکس در اطلاعات محلی
       const user = {
@@ -234,10 +375,12 @@ export function Profile() {
       const csrfToken = await getCsrfToken();
 
       // ارسال اطلاعات به بک‌اند
-      const response = await fetch("/backend-api/accounts/profile/update/", {
+      const endpoint = "/backend-api/accounts/profile/update/";
+      const response = await fetch(endpoint, {
         method: "POST",
         credentials: "include",
         headers: {
+          Accept: "application/json",
           "Content-Type": "application/json",
           "X-CSRFToken": csrfToken,
         },
@@ -251,12 +394,7 @@ export function Profile() {
         }),
       });
 
-      const result = await response.json();
-
-      if (!response.ok) {
-        console.log("Update profile error:", result);
-        throw new Error(result.message || "ویرایش اطلاعات ناموفق بود.");
-      }
+      const result = await readApiResponse<any>(response, endpoint);
 
       // به‌روزرسانی اطلاعات محلی بعد از موفقیت بک‌اند
       const user = {
@@ -690,13 +828,50 @@ export function Profile() {
               </div>
 
               {planTab === "active" ? (
-                activePlan.length ? (
-                  <div className={s.planGrid}>
-                    <Action href="/active-trip">ادامه سفر جاری</Action>
-
-                    {activePlan.map((plan) => (
-                      <PlanCard key={plan.id} plan={plan} />
-                    ))}
+                loadingExecution ? (
+                  <Empty>در حال بررسی سفر جاری…</Empty>
+                ) : activeExecution ? (
+                  <div className={s.activeExecutionWrap}>
+                    <div className={s.planGrid}>
+                      {matchingActivePlan.map((plan) => (
+                        <PlanCard key={plan.id} plan={plan} />
+                      ))}
+                      {!matchingActivePlan.length && (
+                        <article className={s.activeExecutionCard}>
+                          <span className={s.activeExecutionStatus}>
+                            <PlayCircle size={16} /> در حال اجرا
+                          </span>
+                          <h3>{activeExecution.title}</h3>
+                          <p>
+                            روز {fa(activeExecution.currentDay)} از{" "}
+                            {fa(activeExecution.totalDays)}
+                            {activeExecution.startDate
+                              ? ` · شروع ${formatDate(activeExecution.startDate)}`
+                              : ""}
+                          </p>
+                        </article>
+                      )}
+                    </div>
+                    <div className={s.activeExecutionActions}>
+                      {data.active && (
+                        <Action href="/active-trip">ادامه سفر جاری</Action>
+                      )}
+                      <button
+                        type="button"
+                        className={s.cancelExecutionButton}
+                        onClick={handleCancelExecution}
+                        disabled={cancellingExecution}
+                      >
+                        <Ban size={17} />
+                        {cancellingExecution
+                          ? "در حال لغو…"
+                          : "لغو پلن‌کارت جاری"}
+                      </button>
+                    </div>
+                    <p className={s.cancelExecutionHint}>
+                      با لغو سفر، اطلاعات و سوابق آن حذف نمی‌شود و فقط وضعیت
+                      اجرا به «لغوشده» تغییر می‌کند.
+                    </p>
                   </div>
                 ) : (
                   <Empty>
