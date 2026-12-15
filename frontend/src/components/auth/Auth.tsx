@@ -60,8 +60,10 @@ export function Auth() {
   const router = useRouter();
   const params = useSearchParams();
   const { setServerUser, notice } = useStore();
-  const returnTo=params.get("returnTo")==="/builder"?"/builder":"/profile";
-  const authHref=(next:Mode)=>`/auth?mode=${next}${returnTo==="/builder"?"&returnTo=%2Fbuilder":""}`;
+  const returnTo =
+    params.get("returnTo") === "/builder" ? "/builder" : "/profile";
+  const authHref = (next: Mode) =>
+    `/auth?mode=${next}${returnTo === "/builder" ? "&returnTo=%2Fbuilder" : ""}`;
   const mode = modeFromParam(params.get("mode"));
 
   const [show, setShow] = useState(false);
@@ -69,27 +71,87 @@ export function Auth() {
   const [loading, setLoading] = useState(false);
 
   function go(next: Mode) {
-    setError("");setShow(false);router.replace(authHref(next));
+    setError("");
+    setShow(false);
+    router.replace(authHref(next));
   }
   async function submit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();if(loading)return;
-    const values=new FormData(e.currentTarget);setError("");
-    if(mode==="forgot"){setError("سرویس بازیابی رمز عبور هنوز به سرور متصل نشده است.");return;}
-    const password=String(values.get("password")||"");
-    if(!password){setError("رمز عبور را وارد کن.");return;}
-    let body:unknown;
-    if(mode==="register"){
-      const first=String(values.get("firstName")||"").trim(),last=String(values.get("lastName")||"").trim(),username=String(values.get("username")||"").trim(),email=toLatinDigits(String(values.get("email")||"").trim()),confirm=String(values.get("confirmPassword")||"");
-      if(!first||!last||username.length<3||username.length>50||!emailPattern.test(email)||password.length<8||password!==confirm){setError("نام، نام کاربری، ایمیل و رمز عبور (حداقل ۸ نویسه و تکرار یکسان) را بررسی کن.");return;}
-      body={username,first_name:first,last_name:last,email,mobile:null,password,confirm_password:confirm};
-    }else{
-      const contact=toLatinDigits(String(values.get("contact")||"").trim());
-      if(!contactPattern.test(contact)){setError("ایمیل یا شماره موبایل معتبر وارد کن.");return;}
-      body={identifier:contact,password};
+    e.preventDefault();
+    if (loading) return;
+    const values = new FormData(e.currentTarget);
+    setError("");
+    if (mode === "forgot") {
+      setError("سرویس بازیابی رمز عبور هنوز به سرور متصل نشده است.");
+      return;
+    }
+    const password = String(values.get("password") || "");
+    if (!password) {
+      setError("رمز عبور را وارد کن.");
+      return;
+    }
+    let body: unknown;
+
+    if (mode === "register") {
+      const first = String(values.get("firstName") || "").trim();
+      const last = String(values.get("lastName") || "").trim();
+      const username = String(values.get("username") || "").trim();
+      const contact = toLatinDigits(String(values.get("contact") || "").trim());
+      const confirm = String(values.get("confirmPassword") || "");
+
+      const isEmail = emailPattern.test(contact);
+      const isMobile = /^09\d{9}$/.test(contact);
+
+      if (
+        !first ||
+        !last ||
+        username.length < 3 ||
+        username.length > 50 ||
+        (!isEmail && !isMobile) ||
+        password.length < 8 ||
+        password !== confirm
+      ) {
+        setError(
+          "نام، نام کاربری، ایمیل یا شماره موبایل معتبر و رمز عبور را بررسی کن.",
+        );
+        return;
+      }
+
+      body = {
+        username,
+        first_name: first,
+        last_name: last,
+        email: isEmail ? contact : null,
+        mobile: isMobile ? contact : null,
+        password,
+        confirm_password: confirm,
+      };
+    }
+     else {
+      const contact = toLatinDigits(String(values.get("contact") || "").trim());
+      if (!contactPattern.test(contact)) {
+        setError("ایمیل یا شماره موبایل معتبر وارد کن.");
+        return;
+      }
+      body = { identifier: contact, password };
     }
     setLoading(true);
-    try{const user=await authenticate(mode,body);if(mode==="register"){notice("ثبت‌نام انجام شد؛ برای ادامه وارد حساب شو.");router.replace(authHref("login"));}else{setServerUser(user);notice("با موفقیت وارد شدی.");router.push(returnTo);}}
-    catch(error){setError(apiErrorMessage(error));}finally{setLoading(false);}
+    try {
+      const user = await authenticate(mode, body);
+
+      setServerUser(user);
+
+      notice(
+        mode === "register"
+          ? "ثبت‌نام با موفقیت انجام شد."
+          : "با موفقیت وارد شدی.",
+      );
+
+      router.push(returnTo);
+    } catch (error) {
+      setError(apiErrorMessage(error));
+    } finally {
+      setLoading(false);
+    }
   }
 
   const title =
@@ -242,7 +304,8 @@ export function Auth() {
         {mode !== "forgot" && (
           <div className="row spread">
             <label className="check">
-              <input name="remember" type="checkbox" disabled /> حفظ نشست (پس از تکمیل سرویس حساب)
+              <input name="remember" type="checkbox" disabled /> حفظ نشست (پس از
+              تکمیل سرویس حساب)
             </label>
             <button
               type="button"
@@ -256,7 +319,8 @@ export function Auth() {
         {mode === "register" && (
           <div className="row spread">
             <label className="check">
-              <input name="remember" type="checkbox" disabled /> حفظ نشست (پس از تکمیل سرویس حساب)
+              <input name="remember" type="checkbox" disabled /> حفظ نشست (پس از
+              تکمیل سرویس حساب)
             </label>
 
             <button
@@ -283,11 +347,13 @@ export function Auth() {
           </p>
         )}
         <button disabled={loading} className={`button ${styles.submit}`}>
-          {loading ? "در حال ارتباط با سرور…" : mode === "login"
-            ? "ورود"
-            : mode === "register"
-              ? "ثبت‌نام"
-              : "ارسال لینک بازیابی"}{" "}
+          {loading
+            ? "در حال ارتباط با سرور…"
+            : mode === "login"
+              ? "ورود"
+              : mode === "register"
+                ? "ثبت‌نام"
+                : "ارسال لینک بازیابی"}{" "}
           <Icon name="arrow" />
         </button>
       </form>

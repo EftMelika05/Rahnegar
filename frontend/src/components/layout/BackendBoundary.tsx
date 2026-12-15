@@ -7,7 +7,6 @@ import {ApiStatus} from '../ui/ApiStatus';
 export function BackendBoundary({children}:{children:ReactNode}){
  const pathname=usePathname();
  const unavailable:[RegExp,string][]=[
-  [/^\/(profile|people|users)(\/|$)/,'اطلاعات پروفایل'],
   [/^\/(active-trip|history)(\/|$)/,'مدیریت و اجرای سفر'],
   [/^\/panel(?:$|\/(?!plancards\/new\/?$))/,'پنل کاربری'],
   [/^\/travelogues(\/|$)/,'سفرنامه‌ها'],

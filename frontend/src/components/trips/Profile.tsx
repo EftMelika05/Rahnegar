@@ -328,7 +328,8 @@ export function Profile() {
         avatar: result.profile_image_url,
       };
 
-      if (result.success !== true) throw new Error(result.message || "ثبت اطلاعات در سرور تأیید نشد.");
+      if (result.success !== true)
+        throw new Error(result.message || "ثبت اطلاعات در سرور تأیید نشد.");
       acceptServerData((d) => ({
         ...d,
         user,
@@ -346,21 +347,25 @@ export function Profile() {
   };
 
   // ذخیره اطلاعات حساب
+  // ذخیره اطلاعات حساب در بک‌اند
   const handleProfileSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
-    if (savingProfile) return;
+    if (savingProfile || !data.user) return;
 
     const f = new FormData(e.currentTarget);
 
-    const firstName = String(f.get("first_name") || "").trim();
-    const lastName = String(f.get("last_name") || "").trim();
+    // دریافت نام کامل از همان فیلد فعلی فرانت‌اند
+    const fullName = String(f.get("name") || "").trim();
+    const nameParts = fullName.split(/\s+/);
+    const firstName = nameParts.shift() || "";
+    const lastName = nameParts.join(" ");
+
     const username = String(f.get("username") || "").trim();
     const email = String(f.get("email") || "").trim();
     const mobile = String(f.get("mobile") || "").trim();
     const bio = String(f.get("bio") || "").trim();
 
-    // بررسی فیلدهای الزامی
     if (!firstName || !lastName || !username) {
       notice("نام، نام خانوادگی و نام کاربری الزامی هستند.");
       return;
@@ -369,11 +374,10 @@ export function Profile() {
     try {
       setSavingProfile(true);
 
-      // دریافت CSRF Token
       const csrfToken = await getCsrfToken();
 
-      // ارسال اطلاعات به بک‌اند
       const endpoint = "/backend-api/accounts/profile/update/";
+
       const response = await fetch(endpoint, {
         method: "POST",
         credentials: "include",
@@ -394,18 +398,21 @@ export function Profile() {
 
       const result = await readApiResponse<any>(response, endpoint);
 
-      // به‌روزرسانی اطلاعات محلی بعد از موفقیت بک‌اند
+      if (result.success !== true) {
+        throw new Error(result.message || "ثبت اطلاعات در سرور تأیید نشد.");
+      }
+
+      // فقط پس از موفقیت بک‌اند، اطلاعات محلی به‌روزرسانی می‌شوند.
       const user = {
-        ...data.user!,
+        ...data.user,
         name: `${firstName} ${lastName}`,
         username,
         email,
         mobile,
         bio,
-        contact: email || mobile || data.user!.contact,
+        contact: email || mobile || "",
       };
 
-      if (result.success !== true) throw new Error(result.message || "ثبت اطلاعات در سرور تأیید نشد.");
       acceptServerData((d) => ({
         ...d,
         user,
@@ -504,95 +511,202 @@ export function Profile() {
                   <div className={s.accountTop}>
                     <div className={s.accountIntro}>
                       <div className={s.avatarWrap}>
-                        {data.user.avatar
-                          ? <img className={s.profileAvatar} src={data.user.avatar} alt="عکس پروفایل" />
-                          : <span className={s.accountAvatar}><UserRound size={28}/></span>}
+                        {data.user.avatar ? (
+                          <img
+                            className={s.profileAvatar}
+                            src={data.user.avatar}
+                            alt="عکس پروفایل"
+                          />
+                        ) : (
+                          <span className={s.accountAvatar}>
+                            <UserRound size={28} />
+                          </span>
+                        )}
                         {accountEditing && (
-                          <label className={s.avatarChange} title="تغییر عکس پروفایل">
-                            <Camera size={16}/>
-                            <input type="file" accept="image/*" aria-label="انتخاب عکس پروفایل" onChange={e => {
-                              const file = e.currentTarget.files?.[0];
-                              if (!file) return;
-                              if (!file.type.startsWith('image/')) { notice('لطفاً یک فایل تصویری انتخاب کن.'); return; }
-                              if (file.size > 3 * 1024 * 1024) { notice('حجم عکس باید کمتر از ۳ مگابایت باشد.'); return; }
-                              const reader = new FileReader();
-                              reader.onload = () => {
-                                const user = {...data.user!, avatar: String(reader.result)};
-                                update(d => ({...d, user}));
-                                notice('عکس پروفایل تغییر کرد.');
-                              };
-                              reader.readAsDataURL(file);
-                            }}/>
+                          <label
+                            className={s.avatarChange}
+                            title="تغییر عکس پروفایل"
+                          >
+                            <Camera size={16} />
+                            <input
+                              type="file"
+                              accept="image/*"
+                              aria-label="انتخاب عکس پروفایل"
+                              onChange={handleImageUpload}
+                            />
                           </label>
                         )}
                       </div>
                       <div>
                         <h2>اطلاعات حساب</h2>
-                        <p>اطلاعات شخصی و راه‌های ارتباطی حسابت را مدیریت کن.</p>
+                        <p>
+                          اطلاعات شخصی و راه‌های ارتباطی حسابت را مدیریت کن.
+                        </p>
                       </div>
                     </div>
+                    {!accountEditing && (
+                      <button
+                        type="button"
+                        className={s.saveAccountButton}
+                        onClick={() => setAccountEditing(true)}
+                      >
+                        <Pencil size={16} />
+                        ویرایش اطلاعات
+                      </button>
+                    )}
                   </div>
 
-                  <form key={accountEditing ? 'account-edit' : 'account-view'} className={s.accountDetails} onSubmit={e => {
-                    e.preventDefault();
-                    const f = new FormData(e.currentTarget);
-                    const name = String(f.get('name') || '').trim();
-                    const bio = String(f.get('bio') || '').trim();
-                    const username = String(f.get('username') || '').trim();
-                    const email = String(f.get('email') || '').trim();
-                    const mobile = String(f.get('mobile') || '').trim();
-                    if (!name) { notice('نام و نام خانوادگی را وارد کن.'); return; }
-                    const user = {...data.user!, name, bio, username, email, mobile, contact: email || mobile || data.user!.contact};
-                    update(d => ({...d, user}));
-                    setAccountEditing(false);
-                    notice('اطلاعات حساب ذخیره شد.');
-                  }}>
+                  <form
+                    key={accountEditing ? "account-edit" : "account-view"}
+                    className={s.accountDetails}
+                    onSubmit={handleProfileSubmit}
+                  >
                     <div className={s.accountFields}>
                       <label className={s.accountField}>
-                        <span><AtSign size={16}/> نام کاربری</span>
-                        <input name="username" defaultValue={data.user.username || ''} dir="ltr" readOnly={!accountEditing} placeholder="نام کاربری خودت را وارد کن"/>
+                        <span>
+                          <AtSign size={16} /> نام کاربری
+                        </span>
+                        <input
+                          name="username"
+                          defaultValue={data.user.username || ""}
+                          dir="ltr"
+                          readOnly={!accountEditing}
+                          placeholder="نام کاربری خودت را وارد کن"
+                        />
                       </label>
                       <label className={`${s.accountField} ${s.bioField}`}>
                         <span>درباره من</span>
-                        <textarea name="bio" defaultValue={data.user.bio || ''} readOnly={!accountEditing} rows={3} placeholder="چند کلمه درباره خودت…"/>
+                        <textarea
+                          name="bio"
+                          defaultValue={data.user.bio || ""}
+                          readOnly={!accountEditing}
+                          rows={3}
+                          placeholder="چند کلمه درباره خودت…"
+                        />
                       </label>
                       <label className={s.accountField}>
-                        <span><UserRound size={16}/> نام و نام خانوادگی</span>
-                        <input required name="name" defaultValue={data.user.name} readOnly={!accountEditing}/>
+                        <span>
+                          <UserRound size={16} /> نام و نام خانوادگی
+                        </span>
+                        <input
+                          required
+                          name="name"
+                          defaultValue={data.user.name}
+                          readOnly={!accountEditing}
+                        />
                       </label>
                       <label className={s.accountField}>
-                        <span><Mail size={16}/> ایمیل</span>
-                        <input name="email" type="email" defaultValue={data.user.email || (data.user.contact.includes('@') ? data.user.contact : '')} readOnly={!accountEditing} dir="ltr" placeholder="name@example.com"/>
+                        <span>
+                          <Mail size={16} /> ایمیل
+                        </span>
+                        <input
+                          name="email"
+                          type="email"
+                          defaultValue={
+                            data.user.email ||
+                            (data.user.contact.includes("@")
+                              ? data.user.contact
+                              : "")
+                          }
+                          readOnly={!accountEditing}
+                          dir="ltr"
+                          placeholder="name@example.com"
+                        />
                       </label>
                       <label className={s.accountField}>
-                        <span><Phone size={16}/> شماره موبایل</span>
-                        <input name="mobile" defaultValue={data.user.mobile || (/^(?:\+98|0)9\d{9}$/.test(data.user.contact) ? data.user.contact : '')} readOnly={!accountEditing} dir="ltr" placeholder="09xxxxxxxxx"/>
+                        <span>
+                          <Phone size={16} /> شماره موبایل
+                        </span>
+                        <input
+                          name="mobile"
+                          defaultValue={
+                            data.user.mobile ||
+                            (/^(?:\+98|0)9\d{9}$/.test(data.user.contact)
+                              ? data.user.contact
+                              : "")
+                          }
+                          readOnly={!accountEditing}
+                          dir="ltr"
+                          placeholder="09xxxxxxxxx"
+                        />
                       </label>
                       <div className={s.accountField}>
-                        <span><LockKeyhole size={16}/> رمز عبور</span>
+                        <span>
+                          <LockKeyhole size={16} /> رمز عبور
+                        </span>
                         <div className={s.passwordRow}>
-                          <input aria-label="رمز عبور" value="••••••••••••" readOnly dir="ltr"/>
-                          <Link href="/auth?mode=forgot" className={s.recoveryLink}>بازیابی رمز عبور</Link>
+                          <input
+                            aria-label="رمز عبور"
+                            value="••••••••••••"
+                            readOnly
+                            dir="ltr"
+                          />
+                          <Link
+                            href="/auth?mode=forgot"
+                            className={s.recoveryLink}
+                          >
+                            بازیابی رمز عبور
+                          </Link>
                         </div>
                         <small>رمز عبور برای حفظ امنیت قابل مشاهده نیست.</small>
                       </div>
                       <div className={s.accountField}>
-                        <span><CalendarDays size={16}/> تاریخ عضویت</span>
-                        <input value={formatJoinDate(data.user.joinedAt)} readOnly/>
+                        <span>
+                          <CalendarDays size={16} /> تاریخ عضویت
+                        </span>
+                        <input
+                          value={formatJoinDate(data.user.joinedAt)}
+                          readOnly
+                        />
                       </div>
 
                       <small>رمز عبور برای حفظ امنیت قابل مشاهده نیست.</small>
                     </div>
                     {accountEditing && (
                       <div className={s.accountFormActions}>
-                        <button className={s.saveAccountButton}><Save size={16}/> ذخیره تغییرات</button>
-                        <button type="button" className={s.cancelAccountButton} onClick={() => setAccountEditing(false)}><X size={16}/> انصراف</button>
+                        <button
+                          type="submit"
+                          className={s.saveAccountButton}
+                          disabled={savingProfile}
+                        >
+                          <Save size={16} />
+                          {savingProfile ? "در حال ذخیره..." : "ذخیره تغییرات"}
+                        </button>
+                        <button
+                          type="button"
+                          className={s.cancelAccountButton}
+                          onClick={() => setAccountEditing(false)}
+                        >
+                          <X size={16} /> انصراف
+                        </button>
                       </div>
                     )}
                   </form>
-                  <div className={s.logoutPanel}><div><h3>خروج از حساب کاربری</h3><p>با خروج، اطلاعات سفرهای ذخیره‌شده در این مرورگر حذف نمی‌شوند.</p></div><button type="button" onClick={()=>{if(logout())router.replace('/auth?mode=login');}}><LogOut size={18}/> خروج از حساب</button></div>
+                  <div className={s.logoutPanel}>
+                    <div>
+                      <h3>خروج از حساب کاربری</h3>
+                      <p>
+                        با خروج، اطلاعات سفرهای ذخیره‌شده در این مرورگر حذف
+                        نمی‌شوند.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const success = await logout();
+
+                        if (success) {
+                          router.replace("/auth?mode=login");
+                        }
+                      }}
+                    >
+                      <LogOut size={18} /> خروج از حساب
+                    </button>
+                  </div>
                 </>
-              ) : <Empty>برای مشاهده و ویرایش اطلاعات حساب ابتدا وارد شو.</Empty>}
+              ) : (
+                <Empty>برای مشاهده و ویرایش اطلاعات حساب ابتدا وارد شو.</Empty>
+              )}
             </section>
           )}
 
