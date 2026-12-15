@@ -246,7 +246,8 @@ export function Profile() {
   const activePlan = data.active?.plan ? [data.active.plan] : [];
   const matchingActivePlan = activeExecution
     ? activePlan.filter(
-        (plan) => String(plan.id) === activeExecution.planCardId,
+        (plan) =>
+          String(plan.serverId ?? plan.id) === activeExecution.planCardId,
       )
     : [];
 

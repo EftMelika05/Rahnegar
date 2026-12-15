@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -12,6 +12,7 @@ import {
   Plus,
   Search,
   Trash2,
+  Ban,
   Play,
   CheckCircle2,
 } from "lucide-react";
@@ -23,22 +24,193 @@ import s from "./PersonalPlans.module.css";
 import { validSchedule } from "@/lib/planner";
 import { newTrip } from "@/lib/tripFlow";
 import { formatDate } from "@/lib/jalali";
+
+type ActiveExecution = {
+  id: string;
+  planCardId: string;
+  title: string;
+  currentDay: number;
+  totalDays: number;
+  startDate: string | null;
+};
+
+async function readJson<T>(response: Response, endpoint: string): Promise<T> {
+  const text = await response.text();
+  let body: any;
+  try {
+    body = text ? JSON.parse(text) : {};
+  } catch {
+    throw new Error(
+      `پاسخ معتبر از ${endpoint} دریافت نشد (HTTP ${response.status}).`,
+    );
+  }
+  if (!response.ok) {
+    throw new Error(
+      body?.message || `درخواست ناموفق بود (HTTP ${response.status}).`,
+    );
+  }
+  return body as T;
+}
+
+async function csrfToken() {
+  const endpoint = "/backend-api/accounts/csrf/";
+  const response = await fetch(endpoint, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  const result = await readJson<{ csrfToken?: string }>(response, endpoint);
+  if (!result.csrfToken) throw new Error("دریافت CSRF Token ناموفق بود.");
+  return result.csrfToken;
+}
+
+function localIsoDate() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 export function PersonalPlans() {
   const { data, ready, update, notice } = useStore(),
     router = useRouter();
   const [tab, setTab] = useState("همه"),
     [query, setQuery] = useState(""),
-    [remove, setRemove] = useState<Plan | null>(null);
+    [remove, setRemove] = useState<Plan | null>(null),
+    [activeExecution, setActiveExecution] = useState<ActiveExecution | null>(
+      null,
+    ),
+    [loadingExecution, setLoadingExecution] = useState(true),
+    [starting, setStarting] = useState(false),
+    [cancelling, setCancelling] = useState(false),
+    [loadingPlans, setLoadingPlans] = useState(true);
+
+  useEffect(() => {
+    if (!ready) return;
+
+    if (!data.user) {
+      update((d) => ({ ...d, custom: [] }));
+      setLoadingPlans(false);
+      return;
+    }
+
+    let mounted = true;
+
+    async function loadMyPlans() {
+      setLoadingPlans(true);
+
+      try {
+        const endpoint = "/backend-api/plans/my-plans/";
+
+        const response = await fetch(endpoint, {
+          method: "GET",
+          credentials: "include",
+          headers: { Accept: "application/json" },
+          cache: "no-store",
+        });
+
+        const result = await readJson<{
+          success: boolean;
+          plans: any[];
+        }>(response, endpoint);
+
+        if (!result.success || !Array.isArray(result.plans)) {
+          throw new Error("دریافت پلن‌های شخصی ناموفق بود.");
+        }
+
+        const details = await Promise.all(
+          result.plans.map(async (item) => {
+            const detailEndpoint = `/backend-api/plans/${item.id}/`;
+
+            const detailResponse = await fetch(detailEndpoint, {
+              credentials: "include",
+              headers: { Accept: "application/json" },
+              cache: "no-store",
+            });
+
+            const detailResult = await readJson<{
+              success: boolean;
+              plan: any;
+            }>(detailResponse, detailEndpoint);
+
+            if (!detailResult.success || !detailResult.plan) {
+              throw new Error(`دریافت جزئیات پلن ${item.title} ناموفق بود.`);
+            }
+
+            const p = detailResult.plan;
+
+            return {
+              id: String(p.id),
+              serverId: Number(p.id),
+              title: p.title,
+              description: p.description || "",
+              city: p.city || "",
+              days: Number(p.days || 1),
+              budget: p.budget || "معمولی",
+              type: p.type || "دوستانه",
+              image: p.image || "hero",
+              outside: Boolean(p.outside),
+              start: p.start || undefined,
+              end: p.end || undefined,
+              dayThemes: p.dayThemes || [],
+              wanted: (p.wanted || []).map(String),
+              backendGenerated: true,
+              activities: (p.activities || []).map((a: any) => ({
+                id: String(a.id),
+                day: Number(a.day),
+                title: a.title,
+                time: a.time || "",
+                endTime: a.endTime || "",
+                duration: a.duration || "",
+                kind: a.kind || "",
+                distance: a.distance ?? undefined,
+                place: a.place ? String(a.place) : undefined,
+              })),
+            } as Plan;
+          }),
+        );
+
+        if (mounted) {
+          update((d) => ({ ...d, custom: details }));
+        }
+      } catch (error) {
+        console.error("Loading personal plans failed:", error);
+        if (mounted) {
+          notice(
+            error instanceof Error
+              ? error.message
+              : "دریافت پلن‌های شخصی ناموفق بود.",
+          );
+        }
+      } finally {
+        if (mounted) setLoadingPlans(false);
+      }
+    }
+
+    void loadMyPlans();
+
+    return () => {
+      mounted = false;
+    };
+  }, [ready, data.user?.id]);
+
+
   const saved = [
     ...plans,
     ...publicPlans(data.published),
     ...data.custom,
   ].filter((p) => data.saved.includes("plan:" + p.id));
-  const active = data.active?.plan;
   const own = data.custom;
+  const activePlan = activeExecution
+    ? [...own, ...saved].find(
+        (p) => String(p.serverId ?? p.id) === activeExecution.planCardId,
+      ) || null
+    : null;
   const all = [
     ...new Map(
-      [...own, ...saved, ...(active ? [active] : [])].map((p) => [p.id, p]),
+      [...own, ...saved, ...(activePlan ? [activePlan] : [])].map((p) => [
+        p.id,
+        p,
+      ]),
     ).values(),
   ];
   const list = (
@@ -47,22 +219,96 @@ export function PersonalPlans() {
       : tab === "ذخیره‌شده‌ها"
         ? saved
         : tab === "در حال اجرا"
-          ? active
-            ? [active]
+          ? activePlan
+            ? [activePlan]
             : []
           : all
   ).filter((p) => (p.title + " " + p.city).includes(query.trim()));
-  function start(p: Plan) {
-    if (data.active) {
-      notice("ابتدا سفر فعلی را پایان بده.");
+
+  async function start(p: Plan) {
+    if (activeExecution || starting) {
+      notice("ابتدا سفر فعلی را لغو یا تمام کن.");
       return;
     }
     if (!validSchedule(p)) {
       notice("ابتدا در ویرایش پلن، مکان وعده‌ها و ساعت فعالیت‌ها را کامل کن.");
       return;
     }
-    update((d) => ({ ...d, active: newTrip(p, uid) }));
-    router.push("/active-trip");
+    if (!p.serverId) {
+      notice(
+        "این پلن هنوز در بک‌اند ذخیره نشده است. ابتدا آن را ذخیره کن و دوباره شروع کن.",
+      );
+      return;
+    }
+    try {
+      setStarting(true);
+      const token = await csrfToken();
+      const endpoint = "/backend-api/executions/start/";
+      const response = await fetch(endpoint, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          "X-CSRFToken": token,
+        },
+        body: JSON.stringify({
+          plan_card_id: p.serverId,
+          start_date: p.start || localIsoDate(),
+        }),
+      });
+      const result = await readJson<any>(response, endpoint);
+      if (!result.success || !result.execution_id) {
+        throw new Error(result.message || "شروع سفر ناموفق بود.");
+      }
+      const localTrip = newTrip(p, uid);
+      update((d) => ({ ...d, active: localTrip }));
+      setActiveExecution({
+        id: String(result.execution_id),
+        planCardId: String(p.serverId),
+        title: p.title,
+        currentDay: Number(result.current_day || 1),
+        totalDays: Number(result.total_days || p.days),
+        startDate: p.start || localIsoDate(),
+      });
+      notice(result.message || "سفر با موفقیت شروع شد.");
+      router.push("/active-trip");
+    } catch (error) {
+      notice(error instanceof Error ? error.message : "شروع سفر ناموفق بود.");
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  async function cancelActiveExecution() {
+    if (!activeExecution || cancelling) return;
+    if (
+      !window.confirm(
+        `سفر «${activeExecution.title}» لغو شود؟ اطلاعات و سوابق آن در دیتابیس باقی می‌ماند.`,
+      )
+    )
+      return;
+    try {
+      setCancelling(true);
+      const token = await csrfToken();
+      const endpoint = `/backend-api/executions/${encodeURIComponent(activeExecution.id)}/cancel/`;
+      const response = await fetch(endpoint, {
+        method: "POST",
+        credentials: "include",
+        headers: { Accept: "application/json", "X-CSRFToken": token },
+      });
+      const result = await readJson<any>(response, endpoint);
+      if (!result.success)
+        throw new Error(result.message || "لغو سفر ناموفق بود.");
+      setActiveExecution(null);
+      update((d) => ({ ...d, active: null }));
+      setTab("همه");
+      notice(result.message || "سفر لغو شد؛ سوابق آن در دیتابیس باقی ماند.");
+    } catch (error) {
+      notice(error instanceof Error ? error.message : "لغو سفر ناموفق بود.");
+    } finally {
+      setCancelling(false);
+    }
   }
   async function removePlan() {
     if (!remove) return;
@@ -126,7 +372,7 @@ export function PersonalPlans() {
         {[
           { label: "پلن‌های من", n: own.length, icon: CalendarDays },
           { label: "ذخیره‌شده‌ها", n: saved.length, icon: Bookmark },
-          { label: "در حال اجرا", n: active ? 1 : 0, icon: Play },
+          { label: "در حال اجرا", n: activeExecution ? 1 : 0, icon: Play },
         ].map((x) => (
           <button
             key={x.label}
@@ -159,13 +405,15 @@ export function PersonalPlans() {
           />
         </label>
       </section>
-      {!ready ? (
-        <p>در حال بارگذاری…</p>
+      {!ready || loadingExecution || loadingPlans ? (
+        <p>در حال بارگذاری اطلاعات پلن‌ها و سفر فعال…</p>
       ) : list.length ? (
         <div className={s.grid}>
           {list.map((p) => {
             const mine = own.some((x) => x.id === p.id),
-              running = active?.id === p.id,
+              running =
+                !!activeExecution &&
+                String(p.serverId ?? p.id) === activeExecution.planCardId,
               bookmarked = data.saved.includes("plan:" + p.id);
             return (
               <article className={s.card} key={p.id}>
@@ -213,16 +461,29 @@ export function PersonalPlans() {
                   )}
                   <div className={s.actions}>
                     {running ? (
-                      <Link className={s.primary} href="/active-trip">
-                        <CheckCircle2 size={17} /> ادامه سفر
-                      </Link>
+                      <>
+                        <Link className={s.primary} href="/active-trip">
+                          <CheckCircle2 size={17} /> ادامه سفر
+                        </Link>
+                        <button
+                          className={s.icon}
+                          type="button"
+                          aria-label="لغو سفر در حال اجرا"
+                          title="لغو سفر"
+                          onClick={cancelActiveExecution}
+                          disabled={cancelling}
+                        >
+                          <Ban size={18} />
+                        </button>
+                      </>
                     ) : mine ? (
                       <button
                         className={s.primary}
                         onClick={() => start(p)}
-                        disabled={!!active}
+                        disabled={!!activeExecution || starting}
                       >
-                        <Play size={17} /> شروع سفر
+                        <Play size={17} />{" "}
+                        {starting ? "در حال شروع…" : "شروع سفر"}
                       </button>
                     ) : (
                       <Link

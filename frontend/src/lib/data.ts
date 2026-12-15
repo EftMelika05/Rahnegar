@@ -28,6 +28,7 @@ export type Activity = {
   routeSource?: string;
   fullDay?: boolean;
   mealOptions?: MealOption[];
+  executionItemId?: string;
 };
 export type Plan = {
   id: string;
