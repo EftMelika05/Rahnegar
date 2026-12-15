@@ -505,243 +505,100 @@ export function Profile() {
         <>
           {tab === "account" && (
             <section className={s.accountSection}>
-              <div>
-                <div className={s.accountTop}>
-                  <div className={s.accountIntro}>
-                    <div className={s.avatarWrap}>
-                      {data.user.avatar ? (
-                        <img
-                          className={s.profileAvatar}
-                          src={data.user.avatar}
-                          alt="عکس پروفایل"
-                        />
-                      ) : (
-                        <span className={s.accountAvatar}>
-                          <UserRound size={28} />
-                        </span>
-                      )}
-
-                      {accountEditing && (
-                        <label
-                          className={s.avatarChange}
-                          title="تغییر عکس پروفایل"
-                        >
-                          {uploadingImage ? (
-                            <span>...</span>
-                          ) : (
-                            <Camera size={16} />
-                          )}
-
-                          <input
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp"
-                            aria-label="انتخاب عکس پروفایل"
-                            disabled={uploadingImage}
-                            onChange={handleImageUpload}
-                          />
-                        </label>
-                      )}
-                    </div>
-
-                    <div>
-                      <h2>اطلاعات حساب</h2>
-                      <p>اطلاعات شخصی و راه‌های ارتباطی حسابت را مدیریت کن.</p>
+              {data.user ? (
+                <>
+                  <div className={s.accountTop}>
+                    <div className={s.accountIntro}>
+                      <div className={s.avatarWrap}>
+                        {data.user.avatar
+                          ? <img className={s.profileAvatar} src={data.user.avatar} alt="عکس پروفایل" />
+                          : <span className={s.accountAvatar}><UserRound size={28}/></span>}
+                        {accountEditing && (
+                          <label className={s.avatarChange} title="تغییر عکس پروفایل">
+                            <Camera size={16}/>
+                            <input type="file" accept="image/*" aria-label="انتخاب عکس پروفایل" onChange={e => {
+                              const file = e.currentTarget.files?.[0];
+                              if (!file) return;
+                              if (!file.type.startsWith('image/')) { notice('لطفاً یک فایل تصویری انتخاب کن.'); return; }
+                              if (file.size > 3 * 1024 * 1024) { notice('حجم عکس باید کمتر از ۳ مگابایت باشد.'); return; }
+                              const reader = new FileReader();
+                              reader.onload = () => {
+                                const user = {...data.user!, avatar: String(reader.result)};
+                                update(d => ({...d, user}));
+                                notice('عکس پروفایل تغییر کرد.');
+                              };
+                              reader.readAsDataURL(file);
+                            }}/>
+                          </label>
+                        )}
+                      </div>
+                      <div>
+                        <h2>اطلاعات حساب</h2>
+                        <p>اطلاعات شخصی و راه‌های ارتباطی حسابت را مدیریت کن.</p>
+                      </div>
                     </div>
                   </div>
 
-                  {!accountEditing ? (
-                    <button
-                      type="button"
-                      className={s.editAccountButton}
-                      onClick={() => setAccountEditing(true)}
-                    >
-                      <Pencil size={16} /> ویرایش اطلاعات
-                    </button>
-                  ) : (
-                    <span className={s.editingHint}>حالت ویرایش</span>
-                  )}
-                </div>
-
-                <form
-                  key={accountEditing ? "account-edit" : "account-view"}
-                  className={s.accountDetails}
-                  onSubmit={handleProfileSubmit}
-                >
-                  <div className={s.accountFields}>
-                    <label className={s.accountField}>
-                      <span>
-                        <AtSign size={16} /> نام کاربری
-                      </span>
-
-                      <input
-                        name="username"
-                        defaultValue={data.user.username || ""}
-                        dir="ltr"
-                        readOnly={!accountEditing}
-                        placeholder="نام کاربری خودت را وارد کن"
-                      />
-                    </label>
-
-                    <label className={`${s.accountField} ${s.bioField}`}>
-                      <span>درباره من</span>
-
-                      <textarea
-                        name="bio"
-                        defaultValue={data.user.bio || ""}
-                        readOnly={!accountEditing}
-                        rows={3}
-                        placeholder="چند کلمه درباره خودت…"
-                      />
-                    </label>
-
-                    <label className={s.accountField}>
-                      <span>
-                        <UserRound size={16} /> نام
-                      </span>
-
-                      <input
-                        required
-                        name="first_name"
-                        defaultValue={data.user.name.split(" ")[0] || ""}
-                        readOnly={!accountEditing}
-                      />
-                    </label>
-
-                    <label className={s.accountField}>
-                      <span>
-                        <UserRound size={16} /> نام خانوادگی
-                      </span>
-
-                      <input
-                        required
-                        name="last_name"
-                        defaultValue={data.user.name
-                          .split(" ")
-                          .slice(1)
-                          .join(" ")}
-                        readOnly={!accountEditing}
-                      />
-                    </label>
-
-                    <label className={s.accountField}>
-                      <span>
-                        <Mail size={16} /> ایمیل
-                      </span>
-
-                      <input
-                        name="email"
-                        type="email"
-                        defaultValue={
-                          data.user.email ||
-                          (data.user.contact.includes("@")
-                            ? data.user.contact
-                            : "")
-                        }
-                        readOnly={!accountEditing}
-                        dir="ltr"
-                        placeholder="name@example.com"
-                      />
-                    </label>
-
-                    <label className={s.accountField}>
-                      <span>
-                        <Phone size={16} /> شماره موبایل
-                      </span>
-
-                      <input
-                        name="mobile"
-                        defaultValue={
-                          data.user.mobile ||
-                          (/^(?:\+98|0)9\d{9}$/.test(data.user.contact)
-                            ? data.user.contact
-                            : "")
-                        }
-                        readOnly={!accountEditing}
-                        dir="ltr"
-                        placeholder="09xxxxxxxxx"
-                      />
-                    </label>
-
-                    <div className={s.accountField}>
-                      <span>
-                        <LockKeyhole size={16} /> رمز عبور
-                      </span>
-
-                      <div className={s.passwordRow}>
-                        <input
-                          aria-label="رمز عبور"
-                          value="••••••••••••"
-                          readOnly
-                          dir="ltr"
-                        />
-
-                        <Link
-                          href="/auth?mode=forgot"
-                          className={s.recoveryLink}
-                        >
-                          بازیابی رمز عبور
-                        </Link>
+                  <form key={accountEditing ? 'account-edit' : 'account-view'} className={s.accountDetails} onSubmit={e => {
+                    e.preventDefault();
+                    const f = new FormData(e.currentTarget);
+                    const name = String(f.get('name') || '').trim();
+                    const bio = String(f.get('bio') || '').trim();
+                    const username = String(f.get('username') || '').trim();
+                    const email = String(f.get('email') || '').trim();
+                    const mobile = String(f.get('mobile') || '').trim();
+                    if (!name) { notice('نام و نام خانوادگی را وارد کن.'); return; }
+                    const user = {...data.user!, name, bio, username, email, mobile, contact: email || mobile || data.user!.contact};
+                    update(d => ({...d, user}));
+                    setAccountEditing(false);
+                    notice('اطلاعات حساب ذخیره شد.');
+                  }}>
+                    <div className={s.accountFields}>
+                      <label className={s.accountField}>
+                        <span><AtSign size={16}/> نام کاربری</span>
+                        <input name="username" defaultValue={data.user.username || ''} dir="ltr" readOnly={!accountEditing} placeholder="نام کاربری خودت را وارد کن"/>
+                      </label>
+                      <label className={`${s.accountField} ${s.bioField}`}>
+                        <span>درباره من</span>
+                        <textarea name="bio" defaultValue={data.user.bio || ''} readOnly={!accountEditing} rows={3} placeholder="چند کلمه درباره خودت…"/>
+                      </label>
+                      <label className={s.accountField}>
+                        <span><UserRound size={16}/> نام و نام خانوادگی</span>
+                        <input required name="name" defaultValue={data.user.name} readOnly={!accountEditing}/>
+                      </label>
+                      <label className={s.accountField}>
+                        <span><Mail size={16}/> ایمیل</span>
+                        <input name="email" type="email" defaultValue={data.user.email || (data.user.contact.includes('@') ? data.user.contact : '')} readOnly={!accountEditing} dir="ltr" placeholder="name@example.com"/>
+                      </label>
+                      <label className={s.accountField}>
+                        <span><Phone size={16}/> شماره موبایل</span>
+                        <input name="mobile" defaultValue={data.user.mobile || (/^(?:\+98|0)9\d{9}$/.test(data.user.contact) ? data.user.contact : '')} readOnly={!accountEditing} dir="ltr" placeholder="09xxxxxxxxx"/>
+                      </label>
+                      <div className={s.accountField}>
+                        <span><LockKeyhole size={16}/> رمز عبور</span>
+                        <div className={s.passwordRow}>
+                          <input aria-label="رمز عبور" value="••••••••••••" readOnly dir="ltr"/>
+                          <Link href="/auth?mode=forgot" className={s.recoveryLink}>بازیابی رمز عبور</Link>
+                        </div>
+                        <small>رمز عبور برای حفظ امنیت قابل مشاهده نیست.</small>
+                      </div>
+                      <div className={s.accountField}>
+                        <span><CalendarDays size={16}/> تاریخ عضویت</span>
+                        <input value={formatJoinDate(data.user.joinedAt)} readOnly/>
                       </div>
 
                       <small>رمز عبور برای حفظ امنیت قابل مشاهده نیست.</small>
                     </div>
-
-                    <div className={s.accountField}>
-                      <span>
-                        <CalendarDays size={16} /> تاریخ عضویت
-                      </span>
-
-                      <input
-                        value={formatJoinDate(data.user.joinedAt)}
-                        readOnly
-                      />
-                    </div>
-                  </div>
-
-                  {accountEditing && (
-                    <div className={s.accountFormActions}>
-                      <button
-                        type="submit"
-                        className={s.saveAccountButton}
-                        disabled={savingProfile}
-                      >
-                        <Save size={16} />
-                        {savingProfile ? "در حال ذخیره..." : "ذخیره تغییرات"}
-                      </button>
-
-                      <button
-                        type="button"
-                        className={s.cancelAccountButton}
-                        disabled={savingProfile}
-                        onClick={() => setAccountEditing(false)}
-                      >
-                        <X size={16} /> انصراف
-                      </button>
-                    </div>
-                  )}
-                </form>
-              </div>
-
-              <div className={s.logoutPanel}>
-                <div>
-                  <h3>خروج از حساب کاربری</h3>
-
-                  <p>
-                    با خروج، اطلاعات سفرهای ذخیره‌شده در این مرورگر حذف
-                    نمی‌شوند.
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    logout();
-                    router.replace("/auth?mode=login");
-                  }}
-                >
-                  <LogOut size={18} /> خروج از حساب
-                </button>
-              </div>
+                    {accountEditing && (
+                      <div className={s.accountFormActions}>
+                        <button className={s.saveAccountButton}><Save size={16}/> ذخیره تغییرات</button>
+                        <button type="button" className={s.cancelAccountButton} onClick={() => setAccountEditing(false)}><X size={16}/> انصراف</button>
+                      </div>
+                    )}
+                  </form>
+                  <div className={s.logoutPanel}><div><h3>خروج از حساب کاربری</h3><p>با خروج، اطلاعات سفرهای ذخیره‌شده در این مرورگر حذف نمی‌شوند.</p></div><button type="button" onClick={()=>{if(logout())router.replace('/auth?mode=login');}}><LogOut size={18}/> خروج از حساب</button></div>
+                </>
+              ) : <Empty>برای مشاهده و ویرایش اطلاعات حساب ابتدا وارد شو.</Empty>}
             </section>
           )}
 

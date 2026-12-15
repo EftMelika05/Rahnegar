@@ -1,11 +1,5 @@
-const {test}=require('node:test');
-const assert=require('node:assert/strict');
-const ts=require('typescript');
-const fs=require('node:fs');
-const path=require('node:path');
-const Module=require('node:module');
-const filename=path.resolve(__dirname,'../src/lib/session.ts');
-const m=new Module(filename,module);m.filename=filename;m._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,filename);
-const {clearLogin}=m.exports;
-function store(values){const map=new Map(Object.entries(values));return {getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};}
-for(const remember of [true,false])test(`logout preserves trips, remember=${remember}`,()=>{const trip={id:'trip-1'},original={user:remember?{name:'test'}:null,active:trip,history:[trip],drafts:[{id:'draft'}],saved:['place:p1'],custom:[{id:'plan'}]};const local=store({'gashta-v1':JSON.stringify(original),other:'unchanged'});const session=store(remember?{}:{'gashta-user':'{"name":"test"}','gashta-session-only':'1'});clearLogin(local,session);assert.deepEqual(JSON.parse(local.getItem('gashta-v1')),{...original,user:null});assert.equal(session.getItem('gashta-user'),null);assert.equal(session.getItem('gashta-session-only'),null);assert.equal(local.getItem('other'),'unchanged');});
+const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');
+const root=path.resolve(__dirname,'../src');
+function sources(dir){return fs.readdirSync(dir,{withFileTypes:true}).flatMap(x=>x.isDirectory()?sources(path.join(dir,x.name)):/\.tsx?$/.test(x.name)?[path.join(dir,x.name)]:[])}
+test('runtime source does not read or write local/session storage or the old demo database',()=>{for(const file of sources(root)){const source=fs.readFileSync(file,'utf8');assert.doesNotMatch(source,/\b(?:localStorage|sessionStorage)\b|gashta-v1|gashta-session-only|gashta-user/,file);}});
+test('guest preview stays transient across login navigation; legacy domain mutations are blocked',()=>{const state=fs.readFileSync(path.join(root,'lib/state.tsx'),'utf8'),builder=fs.readFileSync(path.join(root,'components/trips/Builder.tsx'),'utf8'),auth=fs.readFileSync(path.join(root,'components/auth/Auth.tsx'),'utf8');assert.match(state,/update:unavailable/);assert.match(state,/pendingPlan,setPendingPlan/);assert.match(builder,/setPendingPlan\(plan\)/);assert.match(builder,/returnTo=%2Fbuilder/);assert.match(auth,/router\.push\(returnTo\)/);assert.doesNotMatch(builder,/newTrip\(|generatePlan\(/);});
