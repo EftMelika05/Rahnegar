@@ -2,7 +2,9 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { uid, useStore, type User } from "@/lib/state";
+import { useStore } from "@/lib/state";
+import { authenticate } from "@/lib/auth-api";
+import { apiErrorMessage } from "@/lib/use-api-resource";
 import { AuthShell } from "./AuthShell";
 import styles from "./Auth.module.css";
 import { Icon } from "@/components/ui";
@@ -25,111 +27,36 @@ function toLatinDigits(value: string) {
 export function Auth() {
   const router = useRouter();
   const params = useSearchParams();
-  const { update, notice } = useStore();
+  const { setServerUser, notice } = useStore();
+  const returnTo=params.get("returnTo")==="/builder"?"/builder":"/profile";
+  const authHref=(next:Mode)=>`/auth?mode=${next}${returnTo==="/builder"?"&returnTo=%2Fbuilder":""}`;
   const mode = modeFromParam(params.get("mode"));
   const [show, setShow] = useState(false);
   const [error, setError] = useState("");
-  const [resetSent, setResetSent] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   function go(next: Mode) {
-    setError("");
-    setShow(false);
-    if (next !== "forgot") setResetSent(false);
-    router.replace(
-      next === "login"
-        ? "/auth?mode=login"
-        : next === "register"
-          ? "/auth?mode=register"
-          : "/auth?mode=forgot",
-    );
+    setError("");setShow(false);router.replace(authHref(next));
   }
-
-  function saveUser(user: User, remember: boolean) {
-    sessionStorage.removeItem("gashta-user");
-    sessionStorage.removeItem("gashta-session-only");
-    if (!remember) {
-      sessionStorage.setItem("gashta-user", JSON.stringify(user));
-      sessionStorage.setItem("gashta-session-only", "1");
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();if(loading)return;
+    const values=new FormData(e.currentTarget);setError("");
+    if(mode==="forgot"){setError("سرویس بازیابی رمز عبور هنوز به سرور متصل نشده است.");return;}
+    const password=String(values.get("password")||"");
+    if(!password){setError("رمز عبور را وارد کن.");return;}
+    let body:unknown;
+    if(mode==="register"){
+      const first=String(values.get("firstName")||"").trim(),last=String(values.get("lastName")||"").trim(),username=String(values.get("username")||"").trim(),email=toLatinDigits(String(values.get("email")||"").trim()),confirm=String(values.get("confirmPassword")||"");
+      if(!first||!last||username.length<3||username.length>50||!emailPattern.test(email)||password.length<8||password!==confirm){setError("نام، نام کاربری، ایمیل و رمز عبور (حداقل ۸ نویسه و تکرار یکسان) را بررسی کن.");return;}
+      body={username,first_name:first,last_name:last,email,mobile:null,password,confirm_password:confirm};
+    }else{
+      const contact=toLatinDigits(String(values.get("contact")||"").trim());
+      if(!contactPattern.test(contact)){setError("ایمیل یا شماره موبایل معتبر وارد کن.");return;}
+      body={identifier:contact,password};
     }
-    update((d) => ({ ...d, user }));
-  }
-
-  function submit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const values = new FormData(e.currentTarget);
-
-    if (mode === "forgot") {
-      const email = toLatinDigits(String(values.get("email") || "").trim());
-      if (!emailPattern.test(email)) {
-        setError("یک ایمیل معتبر وارد کن.");
-        setResetSent(false);
-        return;
-      }
-      setError("");
-      setResetSent(true);
-      return;
-    }
-
-    if (mode === "register") {
-      const firstName = String(values.get("firstName") || "").trim();
-      const lastName = String(values.get("lastName") || "").trim();
-      const username = String(values.get("username") || "").trim();
-      const email = toLatinDigits(String(values.get("email") || "").trim());
-      const password = String(values.get("password") || "");
-      const confirm = String(values.get("confirmPassword") || "");
-      if (!firstName || !lastName) {
-        setError("نام و نام خانوادگی را وارد کن.");
-        return;
-      }
-      if (username.length < 3) {
-        setError("نام کاربری باید حداقل ۳ نویسه باشد.");
-        return;
-      }
-      if (!emailPattern.test(email)) {
-        setError("یک ایمیل معتبر وارد کن.");
-        return;
-      }
-      if (password.length < 6) {
-        setError("رمز عبور باید حداقل ۶ نویسه باشد.");
-        return;
-      }
-      if (password !== confirm) {
-        setError("رمز عبور و تکرار آن یکسان نیستند.");
-        return;
-      }
-      const user: User = {
-        name: `${firstName} ${lastName}`,
-        contact: email,
-        email,
-        mobile: '',
-        username,
-        bio: "",
-        id: uid(),
-        joinedAt: new Date().toISOString(),
-      };
-      saveUser(user, values.has("remember"));
-      notice("پروفایل نمایشی ساخته شد.");
-      router.push("/profile");
-      return;
-    }
-
-    const contact = toLatinDigits(String(values.get("contact") || "").trim());
-    if (!contactPattern.test(contact)) {
-      setError("ایمیل یا شماره موبایل معتبر وارد کن.");
-      return;
-    }
-    const user: User = {
-      name: "مسافر ره‌نگار",
-      contact,
-      email: contact.includes("@") ? contact : "",
-      mobile: /^(?:\\+98|0)9\\d{9}$/.test(contact) ? contact : "",
-      bio: "",
-      id: uid(),
-      joinedAt: new Date().toISOString(),
-    };
-    saveUser(user, values.has("remember"));
-    notice("وارد نسخهٔ نمایشی شدی.");
-    router.push("/profile");
+    setLoading(true);
+    try{const user=await authenticate(mode,body);if(mode==="register"){notice("ثبت‌نام انجام شد؛ برای ادامه وارد حساب شو.");router.replace(authHref("login"));}else{setServerUser(user);notice("با موفقیت وارد شدی.");router.push(returnTo);}}
+    catch(error){setError(apiErrorMessage(error));}finally{setLoading(false);}
   }
 
   const title =
@@ -244,10 +171,10 @@ export function Auth() {
               autoComplete={
                 mode === "login" ? "current-password" : "new-password"
               }
-              minLength={6}
+              minLength={8}
               required
               dir="ltr"
-              placeholder="حداقل ۶ نویسه"
+              placeholder="حداقل ۸ نویسه"
             />
           </label>
         )}
@@ -258,7 +185,7 @@ export function Auth() {
               name="confirmPassword"
               type={show ? "text" : "password"}
               autoComplete="new-password"
-              minLength={6}
+              minLength={8}
               required
               dir="ltr"
               placeholder="رمز عبور را دوباره وارد کن"
@@ -268,8 +195,7 @@ export function Auth() {
         {mode === "login" && (
           <div className="row spread">
             <label className="check">
-              <input name="remember" type="checkbox" defaultChecked /> مرا به
-              خاطر بسپار
+              <input name="remember" type="checkbox" disabled /> حفظ نشست (پس از تکمیل سرویس حساب)
             </label>
             <button
               type="button"
@@ -283,8 +209,7 @@ export function Auth() {
         {mode === "register" && (
           <div className="row spread">
             <label className="check">
-              <input name="remember" type="checkbox" defaultChecked /> مرا به
-              خاطر بسپار
+              <input name="remember" type="checkbox" disabled /> حفظ نشست (پس از تکمیل سرویس حساب)
             </label>
             <button
               type="button"
@@ -297,7 +222,7 @@ export function Auth() {
         )}
         {mode === "login" && (
           <p className={styles.switch}>
-            <Link className={styles.link} href="/auth?mode=forgot">
+            <Link className={styles.link} href={authHref("forgot")}>
               رمز عبور را فراموش کرده‌ای؟
             </Link>
           </p>
@@ -307,15 +232,8 @@ export function Auth() {
             {error}
           </p>
         )}
-        {mode === "forgot" && resetSent && (
-          <p role="status" className={styles.success}>
-            درخواست بازیابی ثبت شد. سرویس ارسال لینک بازنشانی هنوز به بک‌اند
-            متصل نشده است؛ وقتی این بخش آماده شود، لینک به همین ایمیل فرستاده
-            می‌شود.
-          </p>
-        )}
-        <button className={`button ${styles.submit}`}>
-          {mode === "login"
+        <button disabled={loading} className={`button ${styles.submit}`}>
+          {loading ? "در حال ارتباط با سرور…" : mode === "login"
             ? "ورود"
             : mode === "register"
               ? "ثبت‌نام"
@@ -325,12 +243,12 @@ export function Auth() {
       </form>
       {mode === "register" && (
         <p className={styles.switch}>
-          قبلاً حساب داری؟ <Link href="/auth?mode=login">ورود</Link>
+          قبلاً حساب داری؟ <Link href={authHref("login")}>ورود</Link>
         </p>
       )}
       {mode === "forgot" && (
         <p className={styles.switch}>
-          <Link href="/auth?mode=login">بازگشت به ورود</Link>
+          <Link href={authHref("login")}>بازگشت به ورود</Link>
         </p>
       )}
       {mode === "login" && (

@@ -82,7 +82,6 @@ export function Profile() {
                               const reader = new FileReader();
                               reader.onload = () => {
                                 const user = {...data.user!, avatar: String(reader.result)};
-                                if (sessionStorage.getItem('gashta-session-only')) sessionStorage.setItem('gashta-user', JSON.stringify(user));
                                 update(d => ({...d, user}));
                                 notice('عکس پروفایل تغییر کرد.');
                               };
@@ -113,7 +112,6 @@ export function Profile() {
                     const mobile = String(f.get('mobile') || '').trim();
                     if (!name) { notice('نام و نام خانوادگی را وارد کن.'); return; }
                     const user = {...data.user!, name, bio, username, email, mobile, contact: email || mobile || data.user!.contact};
-                    if (sessionStorage.getItem('gashta-session-only')) sessionStorage.setItem('gashta-user', JSON.stringify(user));
                     update(d => ({...d, user}));
                     setAccountEditing(false);
                     notice('اطلاعات حساب ذخیره شد.');
@@ -159,7 +157,7 @@ export function Profile() {
                       </div>
                     )}
                   </form>
-                  <div className={s.logoutPanel}><div><h3>خروج از حساب کاربری</h3><p>با خروج، اطلاعات سفرهای ذخیره‌شده در این مرورگر حذف نمی‌شوند.</p></div><button type="button" onClick={()=>{logout();router.replace('/auth?mode=login');}}><LogOut size={18}/> خروج از حساب</button></div>
+                  <div className={s.logoutPanel}><div><h3>خروج از حساب کاربری</h3><p>با خروج، اطلاعات سفرهای ذخیره‌شده در این مرورگر حذف نمی‌شوند.</p></div><button type="button" onClick={()=>{if(logout())router.replace('/auth?mode=login');}}><LogOut size={18}/> خروج از حساب</button></div>
                 </>
               ) : <Empty>برای مشاهده و ویرایش اطلاعات حساب ابتدا وارد شو.</Empty>}
             </section>

@@ -8,6 +8,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Icon, Action } from "../ui/Primitives";
 import { LogOut } from "lucide-react";
 import styles from "./Shell.module.css";
+import {BackendBoundary} from "./BackendBoundary";
 
 const links = [
   ["/", "خانه"],
@@ -103,7 +104,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   </Link>
                   <Link href="/history" onClick={()=>setProfileOpen(false)}><Icon name="history"/> سوابق سفر</Link>
                   {data.active&&<Link href="/active-trip" onClick={()=>setProfileOpen(false)}><Icon name="compass"/> ادامه سفر جاری</Link>}
-                  <button type="button" className={styles.logoutButton} onClick={()=>{setProfileOpen(false);open(false);logout();router.replace('/auth?mode=login');}}><LogOut size={18}/> خروج از حساب کاربری</button>
+                  <button type="button" className={styles.logoutButton} onClick={()=>{setProfileOpen(false);open(false);if(logout())router.replace('/auth?mode=login');}}><LogOut size={18}/> خروج از حساب کاربری</button>
                 </nav>
               </div>
             ) : (
@@ -125,7 +126,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main id="main">{children}</main>
+      <main id="main"><BackendBoundary>{children}</BackendBoundary></main>
 
       <footer className={styles.footer}>
         <div className={`wrap ${styles.footerContent}`}>

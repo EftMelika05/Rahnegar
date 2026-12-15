@@ -52,7 +52,7 @@ export async function apiRequest<T>(
   const queryString = query.toString();
 
   const url =
-    `${baseUrl.replace(/\/+$/, "")}/${cleanPath}` +
+    `${baseUrl.replace(/\/+$/, "")}/${cleanPath}/` +
     (queryString ? `?${queryString}` : "");
 
   const headers = new Headers(options.headers);
@@ -101,7 +101,11 @@ export async function apiRequest<T>(
     if (data && typeof data === "object") {
       const errorData = data as Record<string, unknown>;
 
-      if (typeof errorData.error === "string") {
+      if (typeof errorData.message === "string") {
+        message = errorData.message;
+      } else if (Array.isArray(errorData.message)) {
+        message = errorData.message.join(" ");
+      } else if (typeof errorData.error === "string") {
         message = errorData.error;
       } else if (typeof errorData.detail === "string") {
         message = errorData.detail;
@@ -111,6 +115,9 @@ export async function apiRequest<T>(
     throw new ApiError(message, response.status, data);
   }
 
+  if (typeof data === "string") {
+    throw new ApiError("پاسخ سرور JSON معتبر نیست.", response.status, null);
+  }
   return data as T;
 }
 
