@@ -16,7 +16,6 @@ import {
   Maximize2,
 } from 'lucide-react';
 import { fa, places, plans } from '@/lib/data';
-import type { PlaceWithApiData } from '@/lib/places-api';
 import { Comments, Picture, Save, Section, PlanCard } from '@/components/ui';
 import { publicPlans } from '@/lib/planner';
 import { useStore } from '@/lib/state';

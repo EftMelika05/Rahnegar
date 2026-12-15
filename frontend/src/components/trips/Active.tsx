@@ -79,7 +79,7 @@ async function csrfToken() {
 type RatedTrip = Trip & { ratings?: Record<string, number> };
 type Expense = NonNullable<Trip["expenses"]>[number];
 export function Active() {
-  const { data, ready, update, notice } = useStore(),
+  const { data, ready, update, acceptServerData, notice } = useStore(),
     router = useRouter();
   const [edit, E] = useState<Plan | null>(null),
     [tab, T] = useState("برنامه روزانه"),
@@ -187,7 +187,7 @@ export function Active() {
         }
 
         // شناسه واقعی سفر و فعالیت‌ها را در Store به‌روزرسانی کن.
-        update((d) => {
+        acceptServerData((d) => {
           if (!d.active) return d;
 
           return {
@@ -231,7 +231,7 @@ export function Active() {
       }
 
       // وضعیت را در رابط کاربری هم به‌روزرسانی کن.
-      update((d) => {
+      acceptServerData((d) => {
         if (!d.active) return d;
 
         return {

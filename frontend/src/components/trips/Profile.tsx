@@ -100,7 +100,7 @@ async function getCsrfToken(): Promise<string> {
 }
 
 export function Profile() {
-  const { data, ready, update, notice, logout } = useStore();
+  const { data, ready, update, acceptServerData, notice, logout } = useStore();
 
   const router = useRouter();
   const params = useSearchParams();
@@ -207,7 +207,7 @@ export function Profile() {
 
       setActiveExecution(null);
       // نسخه محلی قدیمی نیز از حالت جاری خارج می‌شود؛ رکورد دیتابیس حذف نمی‌شود.
-      update((d) => ({ ...d, active: null }));
+      acceptServerData((d) => ({ ...d, active: null }));
       notice(result.message || "اجرای سفر با موفقیت لغو شد.");
     } catch (error) {
       console.error("Cancel execution error:", error);
@@ -328,11 +328,8 @@ export function Profile() {
         avatar: result.profile_image_url,
       };
 
-      if (sessionStorage.getItem("gashta-session-only")) {
-        sessionStorage.setItem("gashta-user", JSON.stringify(user));
-      }
-
-      update((d) => ({
+      if (result.success !== true) throw new Error(result.message || "ثبت اطلاعات در سرور تأیید نشد.");
+      acceptServerData((d) => ({
         ...d,
         user,
       }));
@@ -408,11 +405,8 @@ export function Profile() {
         contact: email || mobile || data.user!.contact,
       };
 
-      if (sessionStorage.getItem("gashta-session-only")) {
-        sessionStorage.setItem("gashta-user", JSON.stringify(user));
-      }
-
-      update((d) => ({
+      if (result.success !== true) throw new Error(result.message || "ثبت اطلاعات در سرور تأیید نشد.");
+      acceptServerData((d) => ({
         ...d,
         user,
       }));

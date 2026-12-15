@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { fa, plans, type Plan } from "@/lib/data";
 import { publicPlans } from "@/lib/planner";
-import { useStore, toggle, uid } from "@/lib/state";
+import { useStore, toggle } from "@/lib/state";
 import { Picture } from "@/components/ui";
 import s from "./PersonalPlans.module.css";
 import { validSchedule } from "@/lib/planner";
@@ -71,7 +71,7 @@ function localIsoDate() {
   return `${year}-${month}-${day}`;
 }
 export function PersonalPlans() {
-  const { data, ready, update, notice } = useStore(),
+  const { data, ready, update, acceptServerData, notice } = useStore(),
     router = useRouter();
   const [tab, setTab] = useState("همه"),
     [query, setQuery] = useState(""),
@@ -88,7 +88,7 @@ export function PersonalPlans() {
     if (!ready) return;
 
     if (!data.user) {
-      update((d) => ({ ...d, custom: [] }));
+      acceptServerData((d) => ({ ...d, custom: [] }));
       setLoadingPlans(false);
       return;
     }
@@ -170,7 +170,7 @@ export function PersonalPlans() {
         );
 
         if (mounted) {
-          update((d) => ({ ...d, custom: details }));
+          acceptServerData((d) => ({ ...d, custom: details }));
         }
       } catch (error) {
         console.error("Loading personal plans failed:", error);
@@ -261,8 +261,8 @@ export function PersonalPlans() {
       if (!result.success || !result.execution_id) {
         throw new Error(result.message || "شروع سفر ناموفق بود.");
       }
-      const localTrip = newTrip(p, uid);
-      update((d) => ({ ...d, active: localTrip }));
+      const localTrip = { ...newTrip(p, () => String(result.execution_id)), currentDay: Number(result.current_day || 1) };
+      acceptServerData((d) => ({ ...d, active: localTrip }));
       setActiveExecution({
         id: String(result.execution_id),
         planCardId: String(p.serverId),
@@ -301,7 +301,7 @@ export function PersonalPlans() {
       if (!result.success)
         throw new Error(result.message || "لغو سفر ناموفق بود.");
       setActiveExecution(null);
-      update((d) => ({ ...d, active: null }));
+      acceptServerData((d) => ({ ...d, active: null }));
       setTab("همه");
       notice(result.message || "سفر لغو شد؛ سوابق آن در دیتابیس باقی ماند.");
     } catch (error) {
@@ -320,7 +320,8 @@ export function PersonalPlans() {
       return;
     }
     try {
-      if (target.serverId) {
+      if (!target.serverId) throw new Error("شناسه پلن در سرور موجود نیست.");
+      {
         const csrfResponse = await fetch("/backend-api/accounts/csrf/", {
           method: "GET",
           credentials: "include",
@@ -340,7 +341,7 @@ export function PersonalPlans() {
         if (!response.ok || !result.success)
           throw new Error(result.message || "حذف برنامه از سرور ناموفق بود.");
       }
-      update((d) => ({
+      acceptServerData((d) => ({
         ...d,
         custom: d.custom.filter((p) => p.id !== id),
         saved: d.saved.filter((x) => x !== "plan:" + id),

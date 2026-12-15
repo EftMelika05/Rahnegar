@@ -1,7 +1,7 @@
 export const brand = 'ره‌نگار';
 export const fa = (n: number) => n.toLocaleString('fa-IR');
-export type Activity = { id: string; title: string; day: number; time: string; endTime?: string; duration: string; place?: string; distance?:number; kind?:string; travelMinutes?:number; routeSource?:string; fullDay?:boolean };
-export type Plan = { id: string; title: string; city: string; days: number; budget: string; type: string; image: string; description: string; activities: Activity[]; start?:string; end?:string; transport?:string; outside?:boolean; themes?:string[]; dayThemes?:string[][]; author?:string; wanted?:string[]; warnings?:string[]; missingWanted?:{id:string;title:string}[]; savedId?:string };
+export type Activity = { id: string; executionItemId?:string; title: string; day: number; time: string; endTime?: string; duration: string; place?: string; distance?:number; kind?:string; travelMinutes?:number; routeSource?:string; fullDay?:boolean };
+export type Plan = { id: string; serverId?:number; title: string; city: string; days: number; budget: string; type: string; image: string; description: string; activities: Activity[]; start?:string; end?:string; transport?:string; outside?:boolean; themes?:string[]; dayThemes?:string[][]; author?:string; wanted?:string[]; warnings?:string[]; missingWanted?:{id:string;title:string}[]; savedId?:string };
 export type Story = { id: string; title: string; city: string; author: string; image: string; body: string; photos?: string[]; likes: number; summary?:string; status?:'draft'|'published'; createdAt?:string; publishedAt?:string; place?: string; trip?: string; journal?: {day:number; title:string; text:string; photo?:string}[]; plan?:Plan };
 export type PlaceFacility = {name:string; description?:string};
 export type PlaceReview = {id:string; name:string; body:string; rating:number; createdAt:string};
