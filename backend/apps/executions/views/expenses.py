@@ -124,8 +124,7 @@ def create_expense(request, execution_id):
                 _, day_number, status, current_day = day
                 if status != "in_progress":
                     return api_error("فقط سفر در حال اجرا امکان ثبت هزینه دارد.", 409)
-                if day_number > current_day:
-                    return api_error("برای روزهای آینده نمی‌توان هزینه ثبت کرد.", 409)
+                
                 if item_id:
                     cursor.execute("""
                         SELECT 1
@@ -200,8 +199,7 @@ def update_expense(request, execution_id, expense_id):
                 _, day_id, old_item, old_category, old_title, old_amount, day_number, status, current_day = row
                 if status != "in_progress":
                     return api_error("فقط هزینه‌های سفر در حال اجرا قابل ویرایش هستند.", 409)
-                if day_number > current_day:
-                    return api_error("هزینه روزهای آینده قابل ویرایش نیست.", 409)
+                
 
                 title = data.get("title", data.get("description", old_title))
                 if not isinstance(title, str) or not title.strip() or len(title.strip()) > 200:
@@ -256,7 +254,7 @@ def delete_expense(request, execution_id, expense_id):
         row = cursor.fetchone()
         if not row:
             return api_error("هزینه پیدا نشد.", 404)
-        if row[0] != "in_progress" or row[1] > row[2]:
+        if row[0] != "in_progress":
             return api_error("این هزینه در وضعیت فعلی قابل حذف نیست.", 409)
         cursor.execute("DELETE FROM expenses WHERE expense_id = %s", [expense_id])
     return api_success("هزینه حذف شد.")

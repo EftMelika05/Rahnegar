@@ -41,10 +41,6 @@ def update_execution_item(request, execution_id, item_id):
                 _, _, day_number, execution_status, old_status, old_rating = item
                 if execution_status != "in_progress":
                     return api_error("فقط سفر در حال اجرا قابل ویرایش است.", 409)
-                cursor.execute("SELECT current_day FROM plan_executions WHERE execution_id = %s", [execution_id])
-                current_day = cursor.fetchone()[0]
-                if day_number > current_day:
-                    return api_error("فعالیت روزهای آینده هنوز قابل ثبت نیست.", 409)
                 updates, params = [], []
                 if status is not None:
                     updates.append("status = %s")

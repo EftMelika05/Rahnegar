@@ -23,5 +23,10 @@ urlpatterns = [
     path("<int:execution_id>/advance/", views.advance_execution_day, name="advance"),
     path("<int:execution_id>/complete/", views.complete_execution, name="complete"),
     path("<int:execution_id>/cancel/", views.cancel_execution, name="cancel"),
+    path(
+        "<int:execution_id>/memories/<int:item_id>/upload/",
+        views.upload_memory_image,
+        name="memory-upload",
+    ),
 
 ]

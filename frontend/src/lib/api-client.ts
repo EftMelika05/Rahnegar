@@ -51,9 +51,18 @@ export async function apiRequest<T>(
 
   const queryString = query.toString();
 
+  const [cleanEndpoint, pathQuery] = cleanPath.split("?");
+  const finalQuery = new URLSearchParams(pathQuery || "");
+
+  query.forEach((value, key) => {
+    finalQuery.append(key, value);
+  });
+
+  const finalQueryString = finalQuery.toString();
+
   const url =
-    `${baseUrl.replace(/\/+$/, "")}/${cleanPath}/` +
-    (queryString ? `?${queryString}` : "");
+    `${baseUrl.replace(/\/+$/, "")}/${cleanEndpoint}/` +
+    (finalQueryString ? `?${finalQueryString}` : "");
 
   const headers = new Headers(options.headers);
 

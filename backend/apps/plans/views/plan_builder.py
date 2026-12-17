@@ -12,16 +12,7 @@ from .route_service import get_route, get_route_matrix, haversine_km
 BUDGET_MAP = {"اقتصادی": "economical", "معمولی": "normal", "لوکس": "luxury"}
 BUDGET_ORDER = {"economical": 0, "normal": 1, "luxury": 2}
 
-# Fixed defaults for the first release. No database changes are required.
-VISIT_DURATION_MINUTES = {
-    "تاریخی": 180,
-    "خرید": 180,
-    "طبیعت": 180,
-    "موزه": 120,
-    "تفریحی": 120,
-    "مذهبی": 120,
-    "روستا": 480,
-}
+
 DEFAULT_VISIT_MINUTES = 120
 DAY_START = "08:00"
 DAY_END = "22:00"
@@ -65,16 +56,8 @@ def _weighted_score(place, selected_themes, budget_level, route):
 def _is_full_day_place(place):
     return place.get("kind") == FULL_DAY_CATEGORY or FULL_DAY_CATEGORY in (place.get("themes") or [])
 
-
 def _duration_for_place(place):
-    if _is_full_day_place(place):
-        return VISIT_DURATION_MINUTES[FULL_DAY_CATEGORY]
-    categories = [place.get("kind"), *(place.get("themes") or [])]
-    for category in categories:
-        if category in VISIT_DURATION_MINUTES:
-            return VISIT_DURATION_MINUTES[category]
-    return DEFAULT_VISIT_MINUTES
-
+    return place.get("durationMinutes") or DEFAULT_VISIT_MINUTES
 
 def _format_duration(minutes):
     hours, remainder = divmod(minutes, 60)
@@ -258,7 +241,7 @@ def _schedule_day(day_number, selected_themes, mandatory, candidates, pool, budg
 
         route_back = get_route(lunch_place, village) if lunch_place else {"duration_minutes": 0, "distance_km": None, "source": "estimate"}
         second_start = lunch_start + MEAL_DURATION + route_back["duration_minutes"]
-        second_end = min(18 * 60, second_start + 300)
+        second_end = min(21 * 60, second_start + 300)
         if second_end <= second_start:
             warnings.append(f"برای تکمیل بازدید تمام‌روزه از {village['title']} زمان کافی باقی نمانده است.")
         if second_end > second_start:
@@ -319,7 +302,7 @@ def _schedule_day(day_number, selected_themes, mandatory, candidates, pool, budg
 
         afternoon_cursor = lunch_start + MEAL_DURATION
         afternoon_last = lunch_place or morning_last
-        afternoon_end = 19 * 60
+        afternoon_end = 21 * 60
         pending_afternoon = list(pending)
         while afternoon_cursor < afternoon_end:
             if pending_afternoon:
@@ -423,11 +406,14 @@ def generate_plan(request):
             return JsonResponse({"success": False, "message": "استان موردنظر در دیتابیس پیدا نشد."}, status=404)
         province_id, province_name = province
         cursor.execute("""
-            SELECT p.place_id, p.slug, p.name, pc.name, c.name, p.budget_level,
-                   p.latitude, p.longitude, image.image_url, place_themes.themes
+           SELECT p.place_id, p.slug, p.name, pc.name, c.name, p.budget_level,
+                p.latitude, p.longitude, image.image_url, place_themes.themes,
+                cvd.duration_minutes
             FROM places p
             JOIN cities c ON c.city_id = p.city_id
             JOIN place_categories pc ON pc.category_id = p.category_id
+            LEFT JOIN category_visit_durations cvd
+                ON cvd.category_id = p.category_id
             LEFT JOIN LATERAL (
                 SELECT ARRAY_AGG(tc.title) AS themes
                 FROM place_theme_categories ptc
@@ -448,7 +434,7 @@ def generate_plan(request):
 
     pool = [{
         "id": str(row[0]), "slug": row[1], "title": row[2], "kind": row[3], "city": row[4],
-        "financialLevel": row[5], "latitude": row[6], "longitude": row[7], "image": row[8], "themes": row[9] or [],
+        "financialLevel": row[5], "latitude": row[6], "longitude": row[7], "image": row[8], "themes": row[9] or [],"durationMinutes": row[10],
     } for row in rows]
     if not pool:
         return JsonResponse({"success": False, "message": "برای محدوده انتخاب‌شده مکانی ثبت نشده است."}, status=404)

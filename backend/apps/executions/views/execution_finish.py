@@ -20,8 +20,7 @@ def complete_execution(request, execution_id):
                 return api_error("اجرای سفر پیدا نشد.", 404)
             if execution[8] != "in_progress":
                 return api_error("این سفر در حال اجرا نیست.", 409)
-            if execution[7] != execution[4]:
-                return api_error("برای پایان سفر ابتدا همه روزهای برنامه را طی کنید.", 409)
+            
             cursor.execute("""
                 SELECT COUNT(*)
                 FROM daily_execution_items dei

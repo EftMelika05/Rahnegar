@@ -193,6 +193,76 @@ export function PersonalPlans() {
     };
   }, [ready, data.user?.id]);
 
+  useEffect(() => {
+    if (!ready) return;
+
+    if (!data.user) {
+      setActiveExecution(null);
+      setLoadingExecution(false);
+      return;
+    }
+
+    let mounted = true;
+
+    async function loadActiveExecution() {
+      setLoadingExecution(true);
+
+      try {
+        const endpoint = "/backend-api/executions/active/";
+
+        const response = await fetch(endpoint, {
+          credentials: "include",
+          headers: { Accept: "application/json" },
+          cache: "no-store",
+        });
+
+        const result = await response.json();
+
+        if (response.status === 404) {
+          if (mounted) setActiveExecution(null);
+          return;
+        }
+
+        if (!response.ok || !result.success || !result.execution) {
+          throw new Error(result.message || "دریافت سفر فعال ناموفق بود.");
+        }
+
+        const execution = result.execution;
+
+        if (mounted) {
+          setActiveExecution({
+            id: String(execution.id),
+            planCardId: String(execution.planCardId),
+            title: execution.title,
+            currentDay: Number(execution.currentDay),
+            totalDays: Number(execution.totalDays),
+            startDate: execution.startDate,
+          });
+        }
+      } catch (error) {
+        console.error("Loading active execution failed:", error);
+
+        if (mounted) {
+          setActiveExecution(null);
+          notice(
+            error instanceof Error
+              ? error.message
+              : "دریافت سفر فعال ناموفق بود.",
+          );
+        }
+      } finally {
+        if (mounted) {
+          setLoadingExecution(false);
+        }
+      }
+    }
+
+    void loadActiveExecution();
+
+    return () => {
+      mounted = false;
+    };
+  }, [ready, data.user?.id]);
 
   const saved = [
     ...plans,
@@ -261,7 +331,10 @@ export function PersonalPlans() {
       if (!result.success || !result.execution_id) {
         throw new Error(result.message || "شروع سفر ناموفق بود.");
       }
-      const localTrip = { ...newTrip(p, () => String(result.execution_id)), currentDay: Number(result.current_day || 1) };
+      const localTrip = {
+        ...newTrip(p, () => String(result.execution_id)),
+        currentDay: Number(result.current_day || 1),
+      };
       acceptServerData((d) => ({ ...d, active: localTrip }));
       setActiveExecution({
         id: String(result.execution_id),

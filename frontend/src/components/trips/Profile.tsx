@@ -26,7 +26,7 @@ import {
 
 import { fa, places, plans, stories, type Plan, type Story } from "@/lib/data";
 
-import { useStore } from "@/lib/state";
+import { useStore, type Trip } from "@/lib/state";
 import {
   Action,
   Empty,
@@ -39,6 +39,9 @@ import {
 import { formatDate } from "@/lib/jalali";
 import { publicPlans } from "@/lib/planner";
 import s from "./Profile.module.css";
+import { getMyExecutions, getExecution } from "@/lib/executions-api";
+
+import { getPlanFromServer } from "@/lib/plans-api";
 
 const mainTabs = [
   { id: "account", label: "اطلاعات حساب", icon: UserRound },
@@ -178,6 +181,95 @@ export function Profile() {
       mounted = false;
     };
   }, [ready, data.user?.id]);
+  // دریافت سفرهای پایان‌یافته از بک‌اند
+  useEffect(() => {
+    if (!ready || !data.user) return;
+
+    let cancelled = false;
+
+    async function loadHistory() {
+      try {
+        const summaries = await getMyExecutions("completed");
+
+        const trips: Trip[] = await Promise.all(
+          summaries.map(async (summary): Promise<Trip> => {
+            const [execution, plan] = await Promise.all([
+              getExecution(summary.id),
+              getPlanFromServer(summary.planCardId),
+            ]);
+
+            const items = execution.days.flatMap((day) =>
+              day.items.map((item) => ({
+                ...item,
+                dayNumber: day.dayNumber,
+              })),
+            );
+
+            const activities = plan.activities.map((activity) => {
+              const item = items.find(
+                (x) => String(x.activityId) === String(activity.id),
+              );
+
+              return item
+                ? { ...activity, executionItemId: item.id }
+                : activity;
+            });
+
+            const memories: NonNullable<Trip["memories"]> = {};
+
+            items.forEach((item) => {
+              if (item.activityId && item.memory) {
+                memories[String(item.activityId)] = {
+                  text: item.memory.text,
+                  photo: item.memory.mediaUrl || undefined,
+                };
+              }
+            });
+
+            return {
+              id: execution.id,
+              plan: { ...plan, activities },
+              done: items
+                .filter((item) => item.status === "completed")
+                .map((item) => String(item.activityId))
+                .filter((id) => id !== "null"),
+              skipped: items
+                .filter((item) => item.status === "skipped")
+                .map((item) => String(item.activityId))
+                .filter((id) => id !== "null"),
+              currentDay: execution.currentDay,
+              started: execution.startDate,
+              finished: execution.updatedAt?.slice(0, 10) || execution.endDate,
+              memories,
+              expenses: [],
+            };
+          }),
+        );
+
+        if (!cancelled) {
+          acceptServerData((prev) => ({
+            ...prev,
+            history: trips,
+          }));
+        }
+      } catch (error) {
+        if (!cancelled) {
+          console.error("Load profile history failed:", error);
+          notice(
+            error instanceof Error
+              ? error.message
+              : "دریافت تاریخچه سفرها ناموفق بود.",
+          );
+        }
+      }
+    }
+
+    loadHistory();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, data.user?.id, acceptServerData, notice]);
 
   const handleCancelExecution = async () => {
     if (!activeExecution || cancellingExecution) return;

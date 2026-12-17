@@ -1,7 +1,7 @@
 "use client";
 import { digits } from "@/lib/jalali";
 import { formatAmountInput, parseAmountInput } from "@/lib/amount";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { fa, places, type Plan } from "@/lib/data";
 import { useStore, put, uid, type Trip } from "@/lib/state";
+
 import { JourneyMap } from "./JourneyMap";
 import { money, validSchedule, normalizeMeals } from "@/lib/planner";
 import { Action, Empty, Heading, Picture } from "@/components/ui";
@@ -39,8 +40,20 @@ import {
   resolvedCount,
   completeTrip,
 } from "@/lib/tripFlow";
+import {
+  completeExecution,
+  createExecutionExpense,
+  getExpenseCategories,
+  getExecutionExpenses,
+  updateExecutionExpense,
+  deleteExecutionExpense,
+  saveExecutionMemory,
+  updateExecutionItem,
+  uploadExecutionMemoryImage,
+  type ExpenseCategory,
+} from "@/lib/executions-api";
 import s from "./TripStudio.module.css";
-const categories = ["خوراک", "حمل‌ونقل", "اقامت", "خرید", "بازدید", "سایر"];
+
 async function readJson<T>(response: Response, endpoint: string): Promise<T> {
   const text = await response.text();
   let body: any;
@@ -79,7 +92,7 @@ async function csrfToken() {
 type RatedTrip = Trip & { ratings?: Record<string, number> };
 type Expense = NonNullable<Trip["expenses"]>[number];
 export function Active() {
-  const { data, ready, update, acceptServerData, notice } = useStore(),
+  const { data, ready, acceptServerData, notice } = useStore(),
     router = useRouter();
   const [edit, E] = useState<Plan | null>(null),
     [tab, T] = useState("برنامه روزانه"),
@@ -87,7 +100,143 @@ export function Active() {
     [focus, Focus] = useState<string | null>(null),
     [expenseDay, ExpenseDay] = useState<number | null>(null),
     [expenseEdit, ExpenseEdit] = useState<Expense | null>(null);
+  const [expenseCategories, SetExpenseCategories] = useState<ExpenseCategory[]>(
+    [],
+  );
+  const [selectedCategory, SetSelectedCategory] = useState("");
   const t = data.active as RatedTrip | null;
+
+  useEffect(() => {
+    if (!t) return;
+
+    let cancelled = false;
+
+    async function loadExpenses() {
+      try {
+        const [categoriesResult, activeResponse] = await Promise.all([
+          getExpenseCategories(),
+          fetch("/backend-api/executions/active/", {
+            credentials: "include",
+            headers: { Accept: "application/json" },
+          }),
+        ]);
+
+        const activeResult = await readJson<any>(
+          activeResponse,
+          "/backend-api/executions/active/",
+        );
+
+        const payload = activeResult.data ?? activeResult;
+        const execution = payload.execution ?? payload;
+        const days = payload.days ?? execution.days ?? [];
+        const executionId = String(execution.id ?? payload.id ?? "");
+
+        if (!/^\d+$/.test(executionId)) {
+          throw new Error("شناسه اجرای سفر معتبر نیست.");
+        }
+
+        const expensesResult = await getExecutionExpenses(executionId);
+
+        if (cancelled) return;
+
+        SetExpenseCategories(categoriesResult);
+        SetSelectedCategory(
+          (previous) => previous || categoriesResult[0]?.title || "",
+        );
+
+        const executionItems = days.flatMap((d: any) =>
+          (d.items || []).map((item: any) => ({
+            ...item,
+            dayNumber: d.dayNumber,
+          })),
+        );
+
+        const updatedActivities = t.plan.activities.map((activity) => {
+          const item = executionItems.find(
+            (x: any) => String(x.activityId) === String(activity.id),
+          );
+
+          return item
+            ? { ...activity, executionItemId: String(item.id) }
+            : activity;
+        });
+
+        const serverMemories = { ...t.memories };
+        const serverRatings = { ...t.ratings };
+
+        executionItems.forEach((item: any) => {
+          if (!item.activityId) return;
+
+          const activityId = String(item.activityId);
+
+          if (item.memory) {
+            serverMemories[activityId] = {
+              text: item.memory.text || "",
+              photo: item.memory.mediaUrl || undefined,
+            };
+          }
+
+          if (
+            Number.isFinite(Number(item.rating)) &&
+            Number(item.rating) >= 1 &&
+            Number(item.rating) <= 5
+          ) {
+            serverRatings[activityId] = Number(item.rating);
+          }
+        });
+
+        const mappedExpenses: Expense[] = expensesResult.expenses.map((e) => {
+          const activity = updatedActivities.find(
+            (a) => String(a.executionItemId) === String(e.executionItemId),
+          );
+
+          return {
+            id: String(e.id),
+            title: e.title,
+            amount: Number(e.amount),
+            category: e.category,
+            activityId: activity?.id,
+            day: e.dayNumber,
+            createdAt: e.createdAt || new Date().toISOString(),
+          };
+        });
+
+        acceptServerData((d) => {
+          if (!d.active || d.active.id !== t.id) return d;
+
+          return {
+            ...d,
+            active: {
+              ...d.active,
+              id: executionId,
+              memories: serverMemories,
+              ratings: serverRatings,
+              plan: {
+                ...d.active.plan,
+                activities: updatedActivities,
+              },
+              expenses: mappedExpenses,
+            },
+          };
+        });
+      } catch (error) {
+        if (!cancelled) {
+          notice(
+            error instanceof Error
+              ? error.message
+              : "دریافت اطلاعات هزینه‌ها ناموفق بود.",
+          );
+        }
+      }
+    }
+
+    loadExpenses();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [t?.id]);
+
   if (!t)
     return (
       <div className="wrap page">
@@ -120,10 +269,12 @@ export function Active() {
     ),
     photos = memories.filter((x) => x.photo).slice(0, 3),
     expenseDayValue = expenseDay ?? expenseEdit?.day ?? current;
-  const patch = (fn: (x: RatedTrip) => RatedTrip) =>
-    update((d) =>
-      d.active?.id === t.id ? { ...d, active: fn(d.active as RatedTrip) } : d,
-    );
+  const patch = (fn: (x: Trip) => Trip) => {
+    acceptServerData((prev) => ({
+      ...prev,
+      active: prev.active ? fn(prev.active) : prev.active,
+    }));
+  };
   async function updateActivityStatus(
     activityId: string,
     status: "completed" | "skipped" | "pending",
@@ -269,27 +420,43 @@ export function Active() {
       );
     }
   }
-  function finish() {
+  async function finish() {
     if (!t || current !== t.plan.days || !allResolved(t))
       return notice(
         "ابتدا روزهای سفر را کامل کن؛ فعالیت‌ها را انجام بده یا از آن‌ها صرف‌نظر کن.",
       );
+
     if (!window.confirm("سفر پایان یابد و پیش‌نویس خصوصی ساخته شود؟")) return;
+
     const result = completeTrip(t, data.user?.name || "مسافر ره‌نگار", uid);
+
     if (!result) return;
-    update((d) =>
-      d.active?.id === t.id
-        ? {
-            ...d,
-            active: null,
-            history: put(d.history, result.trip),
-            drafts: [...d.drafts, ...d.published].some((x) => x.trip === t.id)
-              ? d.drafts
-              : put(d.drafts, result.story),
-          }
-        : d,
-    );
-    router.push("/panel/runs/" + encodeURIComponent(t.id));
+
+    try {
+      // ثبت پایان سفر در بک‌اند
+      await completeExecution(t.id);
+
+      // به‌روزرسانی وضعیت محلی پس از موفقیت بک‌اند
+      acceptServerData((d) =>
+        d.active?.id === t.id
+          ? {
+              ...d,
+              active: null,
+              history: put(d.history, result.trip),
+              drafts: [...d.drafts, ...d.published].some((x) => x.trip === t.id)
+                ? d.drafts
+                : put(d.drafts, result.story),
+            }
+          : d,
+      );
+
+      notice("سفر با موفقیت به پایان رسید.");
+      router.push("/panel/runs/" + encodeURIComponent(t.id));
+    } catch (error) {
+      notice(
+        error instanceof Error ? error.message : "پایان سفر در سرور ثبت نشد.",
+      );
+    }
   }
   function remember(id: string, text: string) {
     patch((x) => ({
@@ -297,25 +464,46 @@ export function Active() {
       memories: { ...x.memories, [id]: { ...x.memories?.[id], text } },
     }));
   }
-  function photo(id: string, file: File) {
-    if (!file.type.startsWith("image/"))
-      return notice("لطفاً یک تصویر انتخاب کن.");
-    if (file.size > 300000)
-      return notice("عکس کوچک‌تر از ۳۰۰ کیلوبایت انتخاب کن.");
-    const reader = new FileReader();
-    reader.onload = () =>
+
+  async function photo(id: string, file: File) {
+    if (!file.type.startsWith("image/")) {
+      return notice("فقط فایل تصویری انتخاب کن.");
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      return notice("حجم عکس نباید بیشتر از ۵ مگابایت باشد.");
+    }
+
+    const activity = t.plan.activities.find((a) => a.id === id);
+
+    if (!activity?.executionItemId) {
+      return notice("شناسه فعالیت در بک‌اند پیدا نشد.");
+    }
+
+    try {
+      const mediaUrl = await uploadExecutionMemoryImage(
+        String(t.id),
+        String(activity.executionItemId),
+        file,
+      );
+
       patch((x) => ({
         ...x,
         memories: {
           ...x.memories,
           [id]: {
             text: x.memories?.[id]?.text || "",
-            photo: String(reader.result),
+            photo: mediaUrl,
           },
         },
       }));
-    reader.readAsDataURL(file);
+
+      notice("عکس با موفقیت آپلود شد.");
+    } catch (error) {
+      notice(error instanceof Error ? error.message : "آپلود عکس ناموفق بود.");
+    }
   }
+
   return (
     <main className={`${s.studio} wrap page`}>
       <header className={s.hero}>
@@ -818,12 +1006,33 @@ export function Active() {
                             aria-label={`امتیاز ${fa(i)} از ۵`}
                             data-filled={i <= (t.ratings?.[chosen.id] || 0)}
                             aria-pressed={t.ratings?.[chosen.id] === i}
-                            onClick={() =>
-                              patch((x) => ({
-                                ...x,
-                                ratings: { ...x.ratings, [chosen.id]: i },
-                              }))
-                            }
+                            onClick={async () => {
+                              if (!chosen.executionItemId)
+                                return notice(
+                                  "شناسه فعالیت در بک‌اند پیدا نشد.",
+                                );
+
+                              try {
+                                await updateExecutionItem(
+                                  String(t.id),
+                                  String(chosen.executionItemId),
+                                  { rating: i },
+                                );
+
+                                patch((x) => ({
+                                  ...x,
+                                  ratings: { ...x.ratings, [chosen.id]: i },
+                                }));
+
+                                notice("امتیاز ثبت شد.");
+                              } catch (error) {
+                                notice(
+                                  error instanceof Error
+                                    ? error.message
+                                    : "ثبت امتیاز ناموفق بود.",
+                                );
+                              }
+                            }}
                           >
                             <Star
                               size={28}
@@ -839,7 +1048,29 @@ export function Active() {
                     </div>
                     <button
                       className={s.primary}
-                      onClick={() => notice("خاطره در دفتر خصوصی ذخیره شد.")}
+                      onClick={async () => {
+                        if (!chosen.executionItemId)
+                          return notice("شناسه فعالیت در بک‌اند پیدا نشد.");
+
+                        try {
+                          await saveExecutionMemory(
+                            String(t.id),
+                            String(chosen.executionItemId),
+                            {
+                              text: m?.text || "",
+                              mediaUrl: m?.photo || null,
+                            },
+                          );
+
+                          notice("خاطره با موفقیت ذخیره شد.");
+                        } catch (error) {
+                          notice(
+                            error instanceof Error
+                              ? error.message
+                              : "ذخیره خاطره ناموفق بود.",
+                          );
+                        }
+                      }}
                     >
                       <Check size={18} /> ثبت خاطره
                     </button>
@@ -881,32 +1112,147 @@ export function Active() {
             <form
               className={s.formStack}
               key={expenseEdit?.id || "new"}
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                const f = new FormData(e.currentTarget),
-                  amount = parseAmountInput(String(f.get("amount") || "")),
-                  activity = t.plan.activities.find(
-                    (a) => a.id === f.get("activity"),
-                  );
+
+                const form = e.currentTarget;
+                const f = new FormData(form);
+
+                const amount = parseAmountInput(String(f.get("amount") || ""));
+                const title = String(f.get("title") || "").trim();
+                const categoryTitle = String(f.get("category") || "");
+
+                const activity = t.plan.activities.find(
+                  (a) => String(a.id) === String(f.get("activity")),
+                );
+
                 if (!Number.isFinite(amount) || amount <= 0)
                   return notice("مبلغ معتبر وارد کن.");
+
+                if (!title) return notice("شرح هزینه را وارد کن.");
+
                 if (activity && activity.day !== expenseDayValue)
                   return notice("روز هزینه باید با روز فعالیت یکی باشد.");
-                const item = {
-                  id: expenseEdit?.id || uid(),
-                  title: String(f.get("title")).trim(),
-                  amount,
-                  category: String(f.get("category")),
-                  activityId: activity?.id,
-                  day: expenseDayValue,
-                  createdAt: expenseEdit?.createdAt || new Date().toISOString(),
-                };
-                if (!item.title) return notice("شرح هزینه را وارد کن.");
-                patch((x) => ({ ...x, expenses: put(x.expenses || [], item) }));
-                ExpenseEdit(null);
-                ExpenseDay(null);
-                e.currentTarget.reset();
-                notice("هزینه ثبت شد.");
+
+                try {
+                  const category = expenseCategories.find(
+                    (c) => c.title === categoryTitle,
+                  );
+
+                  if (!category)
+                    throw new Error("دسته‌بندی انتخاب‌شده پیدا نشد.");
+
+                  const endpoint = "/backend-api/executions/active/";
+
+                  const response = await fetch(endpoint, {
+                    credentials: "include",
+                    headers: { Accept: "application/json" },
+                  });
+
+                  const activeResult = await readJson<any>(response, endpoint);
+                  const payload = activeResult.data ?? activeResult;
+                  const execution = payload.execution ?? payload;
+                  const days = payload.days ?? execution.days ?? [];
+                  const executionId = String(execution.id ?? payload.id ?? "");
+
+                  if (!/^\d+$/.test(executionId))
+                    throw new Error("شناسه اجرای سفر معتبر نیست.");
+
+                  const executionDay = days.find(
+                    (d: any) => Number(d.dayNumber) === expenseDayValue,
+                  );
+
+                  if (!executionDay?.id)
+                    throw new Error("روز انتخاب‌شده در اجرای سفر پیدا نشد.");
+
+                  let executionItemId: string | null = null;
+
+                  if (activity) {
+                    const executionItem = (executionDay.items || []).find(
+                      (item: any) =>
+                        String(item.activityId) === String(activity.id),
+                    );
+
+                    if (!executionItem?.id)
+                      throw new Error("فعالیت انتخاب‌شده در بک‌اند پیدا نشد.");
+
+                    executionItemId = String(executionItem.id);
+                  }
+
+                  if (expenseEdit) {
+                    await updateExecutionExpense(
+                      executionId,
+                      String(expenseEdit.id),
+                      {
+                        title,
+                        amount,
+                        categoryId: String(category.id),
+                        executionItemId,
+                      },
+                    );
+
+                    const updatedItem: Expense = {
+                      ...expenseEdit,
+                      title,
+                      amount,
+                      category: category.title,
+                      activityId: activity?.id,
+                    };
+
+                    patch((x) => ({
+                      ...x,
+                      id: executionId,
+                      expenses: (x.expenses || []).map((item) =>
+                        String(item.id) === String(expenseEdit.id)
+                          ? updatedItem
+                          : item,
+                      ),
+                    }));
+
+                    notice("هزینه با موفقیت ویرایش شد.");
+                  } else {
+                    const savedExpense = await createExecutionExpense(
+                      executionId,
+                      {
+                        dayId: String(executionDay.id),
+                        categoryId: String(category.id),
+                        amount,
+                        title,
+                        executionItemId,
+                      },
+                    );
+
+                    const item: Expense = {
+                      id: String(savedExpense.id),
+                      title: savedExpense.title,
+                      amount: Number(savedExpense.amount),
+                      category: savedExpense.category,
+                      activityId: activity?.id,
+                      day: savedExpense.dayNumber,
+                      createdAt:
+                        savedExpense.createdAt || new Date().toISOString(),
+                    };
+
+                    patch((x) => ({
+                      ...x,
+                      id: executionId,
+                      expenses: put(x.expenses || [], item),
+                    }));
+
+                    notice("هزینه با موفقیت ثبت شد.");
+                  }
+
+                  ExpenseEdit(null);
+                  ExpenseDay(null);
+                  SetSelectedCategory(expenseCategories[0]?.title || "");
+                  form.reset();
+                } catch (error) {
+                  notice(
+                    error instanceof Error
+                      ? error.message
+                      : "ذخیره هزینه ناموفق بود.",
+                  );
+                }
               }}
             >
               <label>
@@ -939,9 +1285,16 @@ export function Active() {
                 </label>
                 <label>
                   دسته‌بندی
-                  <select name="category" defaultValue={expenseEdit?.category}>
-                    {categories.map((c) => (
-                      <option key={c}>{c}</option>
+                  <select
+                    name="category"
+                    value={selectedCategory}
+                    onChange={(e) => SetSelectedCategory(e.target.value)}
+                    required
+                  >
+                    {expenseCategories.map((c) => (
+                      <option key={c.id} value={c.title}>
+                        {c.title}
+                      </option>
                     ))}
                   </select>
                 </label>
@@ -949,6 +1302,7 @@ export function Active() {
                   روز سفر
                   <select
                     value={expenseDayValue}
+                    disabled={!!expenseEdit}
                     onChange={(e) => ExpenseDay(Number(e.target.value))}
                   >
                     {Array.from({ length: current }, (_, i) => (
@@ -1015,6 +1369,7 @@ export function Active() {
                     aria-label="ویرایش هزینه"
                     onClick={() => {
                       ExpenseEdit(e);
+                      SetSelectedCategory(e.category);
                       ExpenseDay(e.day || current);
                     }}
                   >
@@ -1023,12 +1378,30 @@ export function Active() {
                   <button
                     className={s.smallIcon}
                     aria-label="حذف هزینه"
-                    onClick={() => {
-                      if (window.confirm("این هزینه حذف شود؟"))
+                    onClick={async () => {
+                      if (!window.confirm("این هزینه حذف شود؟")) return;
+
+                      try {
+                        await deleteExecutionExpense(
+                          String(t.id),
+                          String(e.id),
+                        );
+
                         patch((x) => ({
                           ...x,
-                          expenses: x.expenses?.filter((y) => y.id !== e.id),
+                          expenses: (x.expenses || []).filter(
+                            (item) => String(item.id) !== String(e.id),
+                          ),
                         }));
+
+                        notice("هزینه با موفقیت حذف شد.");
+                      } catch (error) {
+                        notice(
+                          error instanceof Error
+                            ? error.message
+                            : "حذف هزینه ناموفق بود.",
+                        );
+                      }
                     }}
                   >
                     <Trash2 size={16} />
@@ -1043,14 +1416,14 @@ export function Active() {
             <section className={s.formCard}>
               <h3>تفکیک مخارج</h3>
               <strong className={s.big}>{money(spent)}</strong>
-              {categories.map((c) => {
+              {expenseCategories.map((c) => {
                 const amount = (t.expenses || [])
-                  .filter((e) => e.category === c)
+                  .filter((e) => e.category === c.title)
                   .reduce((sum, e) => sum + e.amount, 0);
                 return (
-                  <div className={s.barGroup} key={c}>
+                  <div className={s.barGroup} key={c.id}>
                     <div>
-                      <span>{c}</span>
+                      <span>{c.title}</span>
                       <strong>{money(amount)}</strong>
                     </div>
                     <progress max={Math.max(1, spent)} value={amount} />
