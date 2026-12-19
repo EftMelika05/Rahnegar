@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
@@ -21,11 +21,12 @@ import {
   Save,
   X,
   LogOut,
+  Ban,
 } from "lucide-react";
 
 import { fa, places, plans, stories, type Plan, type Story } from "@/lib/data";
 
-import { useStore } from "@/lib/state";
+import { useStore, type Trip } from "@/lib/state";
 import {
   Action,
   Empty,
@@ -38,6 +39,9 @@ import {
 import { formatDate } from "@/lib/jalali";
 import { publicPlans } from "@/lib/planner";
 import s from "./Profile.module.css";
+import { getMyExecutions, getExecution } from "@/lib/executions-api";
+
+import { getPlanFromServer } from "@/lib/plans-api";
 
 const mainTabs = [
   { id: "account", label: "اطلاعات حساب", icon: UserRound },
@@ -46,16 +50,52 @@ const mainTabs = [
   { id: "stories", label: "سفرنامه‌ها", icon: NotebookPen },
 ] as const;
 
+async function readApiResponse<T>(
+  response: Response,
+  endpoint: string,
+  allowNotFound = false,
+): Promise<T> {
+  const responseText = await response.text();
+  let result: any;
+
+  try {
+    result = responseText ? JSON.parse(responseText) : {};
+  } catch {
+    const isHtml = /<!doctype html|<html[\s>]/i.test(responseText);
+
+    if (isHtml) {
+      throw new Error(
+        `به‌جای پاسخ JSON از مسیر ${endpoint} صفحه HTML دریافت شد (HTTP ${response.status}). مسیر API را بررسی کن.`,
+      );
+    }
+
+    throw new Error(`پاسخ سرور معتبر نیست (HTTP ${response.status}).`);
+  }
+
+  if (!response.ok && !(allowNotFound && response.status === 404)) {
+    throw new Error(
+      result?.message ||
+        `درخواست به ${endpoint} ناموفق بود (HTTP ${response.status}).`,
+    );
+  }
+
+  return result as T;
+}
 // دریافت CSRF Token
 async function getCsrfToken(): Promise<string> {
-  const response = await fetch("/backend-api/accounts/csrf/", {
+  const endpoint = "/backend-api/accounts/csrf/";
+  const response = await fetch(endpoint, {
     method: "GET",
     credentials: "include",
+    headers: { Accept: "application/json" },
   });
 
-  const result = await response.json();
+  const result = await readApiResponse<{ csrfToken?: string }>(
+    response,
+    endpoint,
+  );
 
-  if (!response.ok || !result.csrfToken) {
+  if (!result.csrfToken) {
     throw new Error("دریافت اطلاعات امنیتی از سرور ناموفق بود.");
   }
 
@@ -63,7 +103,7 @@ async function getCsrfToken(): Promise<string> {
 }
 
 export function Profile() {
-  const { data, ready, update, notice, logout } = useStore();
+  const { data, ready, update, acceptServerData, notice, logout } = useStore();
 
   const router = useRouter();
   const params = useSearchParams();
@@ -74,6 +114,200 @@ export function Profile() {
   const [accountEditing, setAccountEditing] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [activeExecution, setActiveExecution] = useState<{
+    id: string;
+    title: string;
+    currentDay: number;
+    totalDays: number;
+    startDate: string | null;
+    planCardId: string;
+  } | null>(null);
+  const [loadingExecution, setLoadingExecution] = useState(true);
+  const [cancellingExecution, setCancellingExecution] = useState(false);
+
+  // وضعیت اجرای سفر از بک‌اند خوانده می‌شود؛ منبع اصلی تشخیص سفر فعال دیتابیس است.
+  useEffect(() => {
+    if (!ready || !data.user) {
+      setLoadingExecution(false);
+      setActiveExecution(null);
+      return;
+    }
+
+    setLoadingExecution(true);
+    let mounted = true;
+
+    const loadActiveExecution = async () => {
+      try {
+        const endpoint = "/backend-api/executions/active/";
+        const response = await fetch(endpoint, {
+          method: "GET",
+          credentials: "include",
+          headers: { Accept: "application/json" },
+          cache: "no-store",
+        });
+        // پاسخ 404 یعنی در حال حاضر اجرای فعالی وجود ندارد.
+        const result = await readApiResponse<any>(response, endpoint, true);
+
+        if (!mounted) return;
+
+        if (response.ok && result.success && result.execution) {
+          setActiveExecution({
+            id: String(result.execution.id),
+            title: result.execution.title,
+            currentDay: Number(result.execution.currentDay || 1),
+            totalDays: Number(result.execution.totalDays || 1),
+            startDate: result.execution.startDate || null,
+            planCardId: String(result.execution.planCardId),
+          });
+        } else {
+          // پاسخ 404 یعنی کاربر در حال حاضر اجرای فعالی ندارد.
+          setActiveExecution(null);
+          if (response.status !== 404) {
+            console.error("Load active execution failed:", result);
+          }
+        }
+      } catch (error) {
+        if (mounted) {
+          setActiveExecution(null);
+          console.error("Load active execution error:", error);
+        }
+      } finally {
+        if (mounted) setLoadingExecution(false);
+      }
+    };
+
+    loadActiveExecution();
+    return () => {
+      mounted = false;
+    };
+  }, [ready, data.user?.id]);
+  // دریافت سفرهای پایان‌یافته از بک‌اند
+  useEffect(() => {
+    if (!ready || !data.user) return;
+
+    let cancelled = false;
+
+    async function loadHistory() {
+      try {
+        const summaries = await getMyExecutions("completed");
+
+        const trips: Trip[] = await Promise.all(
+          summaries.map(async (summary): Promise<Trip> => {
+            const [execution, plan] = await Promise.all([
+              getExecution(summary.id),
+              getPlanFromServer(summary.planCardId),
+            ]);
+
+            const items = execution.days.flatMap((day) =>
+              day.items.map((item) => ({
+                ...item,
+                dayNumber: day.dayNumber,
+              })),
+            );
+
+            const activities = plan.activities.map((activity) => {
+              const item = items.find(
+                (x) => String(x.activityId) === String(activity.id),
+              );
+
+              return item
+                ? { ...activity, executionItemId: item.id }
+                : activity;
+            });
+
+            const memories: NonNullable<Trip["memories"]> = {};
+
+            items.forEach((item) => {
+              if (item.activityId && item.memory) {
+                memories[String(item.activityId)] = {
+                  text: item.memory.text,
+                  photo: item.memory.mediaUrl || undefined,
+                };
+              }
+            });
+
+            return {
+              id: execution.id,
+              plan: { ...plan, activities },
+              done: items
+                .filter((item) => item.status === "completed")
+                .map((item) => String(item.activityId))
+                .filter((id) => id !== "null"),
+              skipped: items
+                .filter((item) => item.status === "skipped")
+                .map((item) => String(item.activityId))
+                .filter((id) => id !== "null"),
+              currentDay: execution.currentDay,
+              started: execution.startDate,
+              finished: execution.updatedAt?.slice(0, 10) || execution.endDate,
+              memories,
+              expenses: [],
+            };
+          }),
+        );
+
+        if (!cancelled) {
+          acceptServerData((prev) => ({
+            ...prev,
+            history: trips,
+          }));
+        }
+      } catch (error) {
+        if (!cancelled) {
+          console.error("Load profile history failed:", error);
+          notice(
+            error instanceof Error
+              ? error.message
+              : "دریافت تاریخچه سفرها ناموفق بود.",
+          );
+        }
+      }
+    }
+
+    loadHistory();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, data.user?.id, acceptServerData, notice]);
+
+  const handleCancelExecution = async () => {
+    if (!activeExecution || cancellingExecution) return;
+
+    const confirmed = window.confirm(
+      `آیا از لغو سفر «${activeExecution.title}» مطمئنی؟\n\nاطلاعات و سوابق این سفر در دیتابیس باقی می‌ماند و فقط وضعیت آن به لغوشده تغییر می‌کند.`,
+    );
+    if (!confirmed) return;
+
+    try {
+      setCancellingExecution(true);
+      const csrfToken = await getCsrfToken();
+      const endpoint = `/backend-api/executions/${encodeURIComponent(activeExecution.id)}/cancel/`;
+      const response = await fetch(endpoint, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          Accept: "application/json",
+          "X-CSRFToken": csrfToken,
+        },
+      });
+      const result = await readApiResponse<any>(response, endpoint);
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "لغو اجرای سفر ناموفق بود.");
+      }
+
+      setActiveExecution(null);
+      // نسخه محلی قدیمی نیز از حالت جاری خارج می‌شود؛ رکورد دیتابیس حذف نمی‌شود.
+      acceptServerData((d) => ({ ...d, active: null }));
+      notice(result.message || "اجرای سفر با موفقیت لغو شد.");
+    } catch (error) {
+      console.error("Cancel execution error:", error);
+      notice(error instanceof Error ? error.message : "خطا در ارتباط با سرور.");
+    } finally {
+      setCancellingExecution(false);
+    }
+  };
 
   const setTab = (id: (typeof mainTabs)[number]["id"]) => {
     setAccountEditing(false);
@@ -102,6 +336,12 @@ export function Profile() {
   );
 
   const activePlan = data.active?.plan ? [data.active.plan] : [];
+  const matchingActivePlan = activeExecution
+    ? activePlan.filter(
+        (plan) =>
+          String(plan.serverId ?? plan.id) === activeExecution.planCardId,
+      )
+    : [];
 
   const finishedTrips = data.history
     .filter((t) => !!t.finished)
@@ -129,7 +369,6 @@ export function Profile() {
 
   // آپلود عکس پروفایل
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-
     const input = e.currentTarget;
     const file = input.files?.[0];
 
@@ -162,23 +401,18 @@ export function Profile() {
       formData.append("profile_image", file);
 
       // ارسال تصویر به بک‌اند
-      const response = await fetch(
-        "/backend-api/accounts/profile/upload-image/",
-        {
-          method: "POST",
-          credentials: "include",
-          headers: {
-            "X-CSRFToken": csrfToken,
-          },
-          body: formData,
+      const endpoint = "/backend-api/accounts/profile/upload-image/";
+      const response = await fetch(endpoint, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          Accept: "application/json",
+          "X-CSRFToken": csrfToken,
         },
-      );
+        body: formData,
+      });
 
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.message || "آپلود تصویر پروفایل ناموفق بود.");
-      }
+      const result = await readApiResponse<any>(response, endpoint);
 
       // به‌روزرسانی عکس در اطلاعات محلی
       const user = {
@@ -186,11 +420,9 @@ export function Profile() {
         avatar: result.profile_image_url,
       };
 
-      if (sessionStorage.getItem("gashta-session-only")) {
-        sessionStorage.setItem("gashta-user", JSON.stringify(user));
-      }
-
-      update((d) => ({
+      if (result.success !== true)
+        throw new Error(result.message || "ثبت اطلاعات در سرور تأیید نشد.");
+      acceptServerData((d) => ({
         ...d,
         user,
       }));
@@ -207,21 +439,25 @@ export function Profile() {
   };
 
   // ذخیره اطلاعات حساب
+  // ذخیره اطلاعات حساب در بک‌اند
   const handleProfileSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
-    if (savingProfile) return;
+    if (savingProfile || !data.user) return;
 
     const f = new FormData(e.currentTarget);
 
-    const firstName = String(f.get("first_name") || "").trim();
-    const lastName = String(f.get("last_name") || "").trim();
+    // دریافت نام کامل از همان فیلد فعلی فرانت‌اند
+    const fullName = String(f.get("name") || "").trim();
+    const nameParts = fullName.split(/\s+/);
+    const firstName = nameParts.shift() || "";
+    const lastName = nameParts.join(" ");
+
     const username = String(f.get("username") || "").trim();
     const email = String(f.get("email") || "").trim();
     const mobile = String(f.get("mobile") || "").trim();
     const bio = String(f.get("bio") || "").trim();
 
-    // بررسی فیلدهای الزامی
     if (!firstName || !lastName || !username) {
       notice("نام، نام خانوادگی و نام کاربری الزامی هستند.");
       return;
@@ -230,14 +466,15 @@ export function Profile() {
     try {
       setSavingProfile(true);
 
-      // دریافت CSRF Token
       const csrfToken = await getCsrfToken();
 
-      // ارسال اطلاعات به بک‌اند
-      const response = await fetch("/backend-api/accounts/profile/update/", {
+      const endpoint = "/backend-api/accounts/profile/update/";
+
+      const response = await fetch(endpoint, {
         method: "POST",
         credentials: "include",
         headers: {
+          Accept: "application/json",
           "Content-Type": "application/json",
           "X-CSRFToken": csrfToken,
         },
@@ -251,29 +488,24 @@ export function Profile() {
         }),
       });
 
-      const result = await response.json();
+      const result = await readApiResponse<any>(response, endpoint);
 
-      if (!response.ok) {
-        console.log("Update profile error:", result);
-        throw new Error(result.message || "ویرایش اطلاعات ناموفق بود.");
+      if (result.success !== true) {
+        throw new Error(result.message || "ثبت اطلاعات در سرور تأیید نشد.");
       }
 
-      // به‌روزرسانی اطلاعات محلی بعد از موفقیت بک‌اند
+      // فقط پس از موفقیت بک‌اند، اطلاعات محلی به‌روزرسانی می‌شوند.
       const user = {
-        ...data.user!,
+        ...data.user,
         name: `${firstName} ${lastName}`,
         username,
         email,
         mobile,
         bio,
-        contact: email || mobile || data.user!.contact,
+        contact: email || mobile || "",
       };
 
-      if (sessionStorage.getItem("gashta-session-only")) {
-        sessionStorage.setItem("gashta-user", JSON.stringify(user));
-      }
-
-      update((d) => ({
+      acceptServerData((d) => ({
         ...d,
         user,
       }));
@@ -366,243 +598,207 @@ export function Profile() {
         <>
           {tab === "account" && (
             <section className={s.accountSection}>
-              <div>
-                <div className={s.accountTop}>
-                  <div className={s.accountIntro}>
-                    <div className={s.avatarWrap}>
-                      {data.user.avatar ? (
-                        <img
-                          className={s.profileAvatar}
-                          src={data.user.avatar}
-                          alt="عکس پروفایل"
-                        />
-                      ) : (
-                        <span className={s.accountAvatar}>
-                          <UserRound size={28} />
-                        </span>
-                      )}
-
-                      {accountEditing && (
-                        <label
-                          className={s.avatarChange}
-                          title="تغییر عکس پروفایل"
-                        >
-                          {uploadingImage ? (
-                            <span>...</span>
-                          ) : (
-                            <Camera size={16} />
-                          )}
-
-                          <input
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp"
-                            aria-label="انتخاب عکس پروفایل"
-                            disabled={uploadingImage}
-                            onChange={handleImageUpload}
+              {data.user ? (
+                <>
+                  <div className={s.accountTop}>
+                    <div className={s.accountIntro}>
+                      <div className={s.avatarWrap}>
+                        {data.user.avatar ? (
+                          <img
+                            className={s.profileAvatar}
+                            src={data.user.avatar}
+                            alt="عکس پروفایل"
                           />
-                        </label>
-                      )}
+                        ) : (
+                          <span className={s.accountAvatar}>
+                            <UserRound size={28} />
+                          </span>
+                        )}
+                        {accountEditing && (
+                          <label
+                            className={s.avatarChange}
+                            title="تغییر عکس پروفایل"
+                          >
+                            <Camera size={16} />
+                            <input
+                              type="file"
+                              accept="image/*"
+                              aria-label="انتخاب عکس پروفایل"
+                              onChange={handleImageUpload}
+                            />
+                          </label>
+                        )}
+                      </div>
+                      <div>
+                        <h2>اطلاعات حساب</h2>
+                        <p>
+                          اطلاعات شخصی و راه‌های ارتباطی حسابت را مدیریت کن.
+                        </p>
+                      </div>
                     </div>
-
-                    <div>
-                      <h2>اطلاعات حساب</h2>
-                      <p>اطلاعات شخصی و راه‌های ارتباطی حسابت را مدیریت کن.</p>
-                    </div>
+                    {!accountEditing && (
+                      <button
+                        type="button"
+                        className={s.saveAccountButton}
+                        onClick={() => setAccountEditing(true)}
+                      >
+                        <Pencil size={16} />
+                        ویرایش اطلاعات
+                      </button>
+                    )}
                   </div>
 
-                  {!accountEditing ? (
-                    <button
-                      type="button"
-                      className={s.editAccountButton}
-                      onClick={() => setAccountEditing(true)}
-                    >
-                      <Pencil size={16} /> ویرایش اطلاعات
-                    </button>
-                  ) : (
-                    <span className={s.editingHint}>حالت ویرایش</span>
-                  )}
-                </div>
-
-                <form
-                  key={accountEditing ? "account-edit" : "account-view"}
-                  className={s.accountDetails}
-                  onSubmit={handleProfileSubmit}
-                >
-                  <div className={s.accountFields}>
-                    <label className={s.accountField}>
-                      <span>
-                        <AtSign size={16} /> نام کاربری
-                      </span>
-
-                      <input
-                        name="username"
-                        defaultValue={data.user.username || ""}
-                        dir="ltr"
-                        readOnly={!accountEditing}
-                        placeholder="نام کاربری خودت را وارد کن"
-                      />
-                    </label>
-
-                    <label className={`${s.accountField} ${s.bioField}`}>
-                      <span>درباره من</span>
-
-                      <textarea
-                        name="bio"
-                        defaultValue={data.user.bio || ""}
-                        readOnly={!accountEditing}
-                        rows={3}
-                        placeholder="چند کلمه درباره خودت…"
-                      />
-                    </label>
-
-                    <label className={s.accountField}>
-                      <span>
-                        <UserRound size={16} /> نام
-                      </span>
-
-                      <input
-                        required
-                        name="first_name"
-                        defaultValue={data.user.name.split(" ")[0] || ""}
-                        readOnly={!accountEditing}
-                      />
-                    </label>
-
-                    <label className={s.accountField}>
-                      <span>
-                        <UserRound size={16} /> نام خانوادگی
-                      </span>
-
-                      <input
-                        required
-                        name="last_name"
-                        defaultValue={data.user.name
-                          .split(" ")
-                          .slice(1)
-                          .join(" ")}
-                        readOnly={!accountEditing}
-                      />
-                    </label>
-
-                    <label className={s.accountField}>
-                      <span>
-                        <Mail size={16} /> ایمیل
-                      </span>
-
-                      <input
-                        name="email"
-                        type="email"
-                        defaultValue={
-                          data.user.email ||
-                          (data.user.contact.includes("@")
-                            ? data.user.contact
-                            : "")
-                        }
-                        readOnly={!accountEditing}
-                        dir="ltr"
-                        placeholder="name@example.com"
-                      />
-                    </label>
-
-                    <label className={s.accountField}>
-                      <span>
-                        <Phone size={16} /> شماره موبایل
-                      </span>
-
-                      <input
-                        name="mobile"
-                        defaultValue={
-                          data.user.mobile ||
-                          (/^(?:\+98|0)9\d{9}$/.test(data.user.contact)
-                            ? data.user.contact
-                            : "")
-                        }
-                        readOnly={!accountEditing}
-                        dir="ltr"
-                        placeholder="09xxxxxxxxx"
-                      />
-                    </label>
-
-                    <div className={s.accountField}>
-                      <span>
-                        <LockKeyhole size={16} /> رمز عبور
-                      </span>
-
-                      <div className={s.passwordRow}>
+                  <form
+                    key={accountEditing ? "account-edit" : "account-view"}
+                    className={s.accountDetails}
+                    onSubmit={handleProfileSubmit}
+                  >
+                    <div className={s.accountFields}>
+                      <label className={s.accountField}>
+                        <span>
+                          <AtSign size={16} /> نام کاربری
+                        </span>
                         <input
-                          aria-label="رمز عبور"
-                          value="••••••••••••"
-                          readOnly
+                          name="username"
+                          defaultValue={data.user.username || ""}
                           dir="ltr"
+                          readOnly={!accountEditing}
+                          placeholder="نام کاربری خودت را وارد کن"
                         />
-
-                        <Link
-                          href="/auth?mode=forgot"
-                          className={s.recoveryLink}
-                        >
-                          بازیابی رمز عبور
-                        </Link>
+                      </label>
+                      <label className={`${s.accountField} ${s.bioField}`}>
+                        <span>درباره من</span>
+                        <textarea
+                          name="bio"
+                          defaultValue={data.user.bio || ""}
+                          readOnly={!accountEditing}
+                          rows={3}
+                          placeholder="چند کلمه درباره خودت…"
+                        />
+                      </label>
+                      <label className={s.accountField}>
+                        <span>
+                          <UserRound size={16} /> نام و نام خانوادگی
+                        </span>
+                        <input
+                          required
+                          name="name"
+                          defaultValue={data.user.name}
+                          readOnly={!accountEditing}
+                        />
+                      </label>
+                      <label className={s.accountField}>
+                        <span>
+                          <Mail size={16} /> ایمیل
+                        </span>
+                        <input
+                          name="email"
+                          type="email"
+                          defaultValue={
+                            data.user.email ||
+                            (data.user.contact.includes("@")
+                              ? data.user.contact
+                              : "")
+                          }
+                          readOnly={!accountEditing}
+                          dir="ltr"
+                          placeholder="name@example.com"
+                        />
+                      </label>
+                      <label className={s.accountField}>
+                        <span>
+                          <Phone size={16} /> شماره موبایل
+                        </span>
+                        <input
+                          name="mobile"
+                          defaultValue={
+                            data.user.mobile ||
+                            (/^(?:\+98|0)9\d{9}$/.test(data.user.contact)
+                              ? data.user.contact
+                              : "")
+                          }
+                          readOnly={!accountEditing}
+                          dir="ltr"
+                          placeholder="09xxxxxxxxx"
+                        />
+                      </label>
+                      <div className={s.accountField}>
+                        <span>
+                          <LockKeyhole size={16} /> رمز عبور
+                        </span>
+                        <div className={s.passwordRow}>
+                          <input
+                            aria-label="رمز عبور"
+                            value="••••••••••••"
+                            readOnly
+                            dir="ltr"
+                          />
+                          <Link
+                            href="/auth?mode=forgot"
+                            className={s.recoveryLink}
+                          >
+                            بازیابی رمز عبور
+                          </Link>
+                        </div>
+                        <small>رمز عبور برای حفظ امنیت قابل مشاهده نیست.</small>
+                      </div>
+                      <div className={s.accountField}>
+                        <span>
+                          <CalendarDays size={16} /> تاریخ عضویت
+                        </span>
+                        <input
+                          value={formatJoinDate(data.user.joinedAt)}
+                          readOnly
+                        />
                       </div>
 
                       <small>رمز عبور برای حفظ امنیت قابل مشاهده نیست.</small>
                     </div>
-
-                    <div className={s.accountField}>
-                      <span>
-                        <CalendarDays size={16} /> تاریخ عضویت
-                      </span>
-
-                      <input
-                        value={formatJoinDate(data.user.joinedAt)}
-                        readOnly
-                      />
+                    {accountEditing && (
+                      <div className={s.accountFormActions}>
+                        <button
+                          type="submit"
+                          className={s.saveAccountButton}
+                          disabled={savingProfile}
+                        >
+                          <Save size={16} />
+                          {savingProfile ? "در حال ذخیره..." : "ذخیره تغییرات"}
+                        </button>
+                        <button
+                          type="button"
+                          className={s.cancelAccountButton}
+                          onClick={() => setAccountEditing(false)}
+                        >
+                          <X size={16} /> انصراف
+                        </button>
+                      </div>
+                    )}
+                  </form>
+                  <div className={s.logoutPanel}>
+                    <div>
+                      <h3>خروج از حساب کاربری</h3>
+                      <p>
+                        با خروج، اطلاعات سفرهای ذخیره‌شده در این مرورگر حذف
+                        نمی‌شوند.
+                      </p>
                     </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const success = await logout();
+
+                        if (success) {
+                          router.replace("/auth?mode=login");
+                        }
+                      }}
+                    >
+                      <LogOut size={18} /> خروج از حساب
+                    </button>
                   </div>
-
-                  {accountEditing && (
-                    <div className={s.accountFormActions}>
-                      <button
-                        type="submit"
-                        className={s.saveAccountButton}
-                        disabled={savingProfile}
-                      >
-                        <Save size={16} />
-                        {savingProfile ? "در حال ذخیره..." : "ذخیره تغییرات"}
-                      </button>
-
-                      <button
-                        type="button"
-                        className={s.cancelAccountButton}
-                        disabled={savingProfile}
-                        onClick={() => setAccountEditing(false)}
-                      >
-                        <X size={16} /> انصراف
-                      </button>
-                    </div>
-                  )}
-                </form>
-              </div>
-
-              <div className={s.logoutPanel}>
-                <div>
-                  <h3>خروج از حساب کاربری</h3>
-
-                  <p>
-                    با خروج، اطلاعات سفرهای ذخیره‌شده در این مرورگر حذف
-                    نمی‌شوند.
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    logout();
-                    router.replace("/auth?mode=login");
-                  }}
-                >
-                  <LogOut size={18} /> خروج از حساب
-                </button>
-              </div>
+                </>
+              ) : (
+                <Empty>برای مشاهده و ویرایش اطلاعات حساب ابتدا وارد شو.</Empty>
+              )}
             </section>
           )}
 
@@ -690,13 +886,50 @@ export function Profile() {
               </div>
 
               {planTab === "active" ? (
-                activePlan.length ? (
-                  <div className={s.planGrid}>
-                    <Action href="/active-trip">ادامه سفر جاری</Action>
-
-                    {activePlan.map((plan) => (
-                      <PlanCard key={plan.id} plan={plan} />
-                    ))}
+                loadingExecution ? (
+                  <Empty>در حال بررسی سفر جاری…</Empty>
+                ) : activeExecution ? (
+                  <div className={s.activeExecutionWrap}>
+                    <div className={s.planGrid}>
+                      {matchingActivePlan.map((plan) => (
+                        <PlanCard key={plan.id} plan={plan} />
+                      ))}
+                      {!matchingActivePlan.length && (
+                        <article className={s.activeExecutionCard}>
+                          <span className={s.activeExecutionStatus}>
+                            <PlayCircle size={16} /> در حال اجرا
+                          </span>
+                          <h3>{activeExecution.title}</h3>
+                          <p>
+                            روز {fa(activeExecution.currentDay)} از{" "}
+                            {fa(activeExecution.totalDays)}
+                            {activeExecution.startDate
+                              ? ` · شروع ${formatDate(activeExecution.startDate)}`
+                              : ""}
+                          </p>
+                        </article>
+                      )}
+                    </div>
+                    <div className={s.activeExecutionActions}>
+                      {data.active && (
+                        <Action href="/active-trip">ادامه سفر جاری</Action>
+                      )}
+                      <button
+                        type="button"
+                        className={s.cancelExecutionButton}
+                        onClick={handleCancelExecution}
+                        disabled={cancellingExecution}
+                      >
+                        <Ban size={17} />
+                        {cancellingExecution
+                          ? "در حال لغو…"
+                          : "لغو پلن‌کارت جاری"}
+                      </button>
+                    </div>
+                    <p className={s.cancelExecutionHint}>
+                      با لغو سفر، اطلاعات و سوابق آن حذف نمی‌شود و فقط وضعیت
+                      اجرا به «لغوشده» تغییر می‌کند.
+                    </p>
                   </div>
                 ) : (
                   <Empty>

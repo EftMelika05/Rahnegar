@@ -1,234 +1,34 @@
-import { apiGet } from "@/lib/api-client";
-import { places as samplePlaces } from "@/lib/data";
+import { apiRequest } from './api-client';
+import type { Place } from './data';
 
-type BasePlace = (typeof samplePlaces)[number];
-
-export type ApiProvince = {
-  province_id: number;
-  name: string;
+// Contract taken from backend/places/views.py and urls.py in main.
+export type ApiProvince = {province_id:number; name:string};
+export type ApiCity = {city_id:number; name:string; province_id:number; province_name:string; is_provincial_capital:boolean};
+export type ApiCategory = {category_id:number; name:string};
+export type ApiPlace = {
+  place_id:number; slug:string|null; name:string; description:string|null;
+  inside_city:boolean|null; budget_level:string|null; latitude:number|string|null; longitude:number|string|null;
+  address:string|null; city_id:number; city_name:string; province_id:number; province_name:string;
+  category_id:number; category_name:string; cover_image?:string|null; average_rating:number|string|null; review_count:number;
+  images?:{image_id:number;image_url:string;alt_text:string|null;sort_order:number;is_cover:boolean}[];
+  amenities?:{amenity_id:number;name:string;description:string|null}[];
+  themes?:{theme_id:number;title:string}[];
+  reviews?:{review_id:number;rating:number;review_text:string;created_at:string;username:string;full_name:string|null}[];
 };
-
-export type ApiCity = {
-  city_id: number;
-  name: string;
-  province_id: number;
-  province_name: string;
-  is_provincial_capital: boolean;
-};
-
-export type ApiCategory = {
-  category_id: number;
-  name: string;
-};
-
-export type ApiPlaceImage = {
-  image_id: number;
-  image_url: string;
-  alt_text: string | null;
-  sort_order: number;
-  is_cover: boolean;
-};
-
-export type ApiAmenity = {
-  amenity_id: number;
-  name: string;
-  description: string | null;
-};
-
-export type ApiTheme = {
-  theme_id: number;
-  title: string;
-};
-
-export type ApiReview = {
-  review_id: number;
-  rating: number;
-  review_text: string;
-  created_at: string;
-  user_id: number | null;
-  username: string;
-  full_name: string;
-  profile_image_url: string | null;
-};
-
-export type PlaceReview = {
-  id: string;
-  name: string;
-  body: string;
-  rating: number;
-  createdAt: string;
-};
-
-export type ApiPlaceRow = {
-  place_id: number;
-  slug: string | null;
-  name: string;
-  description: string | null;
-  inside_city: boolean | null;
-  budget_level: string | null;
-  latitude: number | string | null;
-  longitude: number | string | null;
-  address: string | null;
-  city_id: number;
-  city_name: string;
-  province_id: number;
-  province_name: string;
-  category_id: number;
-  category_name: string;
-  cover_image?: string | null;
-  average_rating: number | string | null;
-  review_count: number;
-  rating_count?: number;
-  images?: ApiPlaceImage[];
-  amenities?: ApiAmenity[];
-  themes?: ApiTheme[];
-  reviews?: ApiReview[];
-};
-
-export type ApiPlacesResponse = {
-  places: ApiPlaceRow[];
-};
-
-export type ApiProvincesResponse = {
-  provinces: ApiProvince[];
-};
-
-export type ApiCitiesResponse = {
-  cities: ApiCity[];
-};
-
-export type ApiCategoriesResponse = {
-  categories: ApiCategory[];
-};
-
-export type ApiPlaceDetailResponse = {
-  place: ApiPlaceRow & {
-    images: ApiPlaceImage[];
-    amenities: ApiAmenity[];
-    themes: ApiTheme[];
-    reviews: ApiReview[];
-  };
-};
-
-export type PlaceWithApiData = BasePlace & {
-  images?: string[];
-  insideCity?: boolean | null;
-  themes?: string[];
-  reviews?: PlaceReview[];
-  reviewCount?: number;
-  ratingCount?: number;
-};
-
-export type PlaceListParams = {
-  search?: string;
-  city_id?: number;
-  province_id?: number;
-  category_id?: number;
-  budget_level?: "economical" | "normal" | "luxury";
-  inside_city?: boolean;
-  sort_by?: "newest" | "rating";
-};
-
-function toFinancialLevel(value: string | null): string {
-  if (!value) return "بدون سطح هزینه";
-
-  const normalized = value.trim().toLowerCase()
-    .replace(/[يى]/g, "ی")
-    .replace(/ك/g, "ک");
-
-  if (["اقتصادی", "economic", "economical", "low", "کم"].includes(normalized)) {
-    return "اقتصادی";
-  }
-
-  if (["معمولی", "متوسط", "normal", "medium"].includes(normalized)) {
-    return "معمولی";
-  }
-
-  if (["لوکس", "luxury", "high"].includes(normalized)) {
-    return "لوکس";
-  }
-
-  return value;
+export type PlaceFilters = {search?:string; province_id?:number; city_id?:number; category_id?:number; budget_level?:string; inside_city?:boolean};
+const numberOrNull=(value:unknown)=>value===null||value===undefined||value===''||!Number.isFinite(Number(value))?null:Number(value);
+export const budgetLabels:Record<string,string>={economical:'اقتصادی',normal:'معمولی',luxury:'لوکس'};
+export function mapApiPlace(row:ApiPlace):Place {
+  if (!Number.isSafeInteger(Number(row.place_id)) || Number(row.place_id)<=0 || typeof row.name!=='string') throw Error('ساختار اطلاعات مکان معتبر نیست.');
+  const lat=numberOrNull(row.latitude),lon=numberOrNull(row.longitude);
+  const images=(row.images||[]).map(x=>x.image_url).filter(Boolean);
+  const facilities=(row.amenities||[]).map(x=>({name:x.name,description:x.description||undefined}));
+  // The numeric database ID is the canonical identity across routes and planning.
+  return {id:String(row.place_id),slug:row.slug||undefined,title:row.name,city:row.city_name,cityId:Number(row.city_id),region:row.province_name,provinceId:Number(row.province_id),kind:row.category_name,categoryId:Number(row.category_id),image:row.cover_image||row.images?.find(x=>x.is_cover)?.image_url||images[0]||'catalog-culture',rating:numberOrNull(row.average_rating)??0,lat:lat??0,lon:lon??0,address:row.address||'',description:row.description||'',features:facilities.map(x=>x.name),facilities,financialLevel:row.budget_level?(budgetLabels[row.budget_level]||row.budget_level):'بدون سطح مالی',outsideCity:row.inside_city===false,approximateLocation:lat===null||lon===null,images,reviewCount:Number(row.review_count)||0,themes:(row.themes||[]).map(x=>x.title),reviews:(row.reviews||[]).map(x=>({id:String(x.review_id),name:x.full_name||x.username||'کاربر ره‌نگار',body:x.review_text||'',rating:Number(x.rating),createdAt:x.created_at}))};
 }
-
-function finiteNumber(value: number | string | null): number | null {
-  if (value === null || value === "") return null;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-export function mapApiPlace(row: ApiPlaceRow): PlaceWithApiData {
-  const latitude = finiteNumber(row.latitude);
-  const longitude = finiteNumber(row.longitude);
-
-  const images = (row.images || [])
-    .map((image) => image.image_url)
-    .filter((image): image is string => Boolean(image));
-
-  const facilities = (row.amenities || []).map((amenity) => ({
-    name: amenity.name,
-    description: amenity.description || undefined,
-  }));
-
-  const coverImage =
-    row.cover_image ||
-    row.images?.find((image) => image.is_cover)?.image_url ||
-    images[0] ||
-    "catalog-culture";
-
-  const reviews = (row.reviews || []).map((review) => ({
-    id: String(review.review_id),
-    name: review.full_name || review.username || "کاربر ره‌نگار",
-    body: review.review_text,
-    rating: Number(review.rating),
-    createdAt: review.created_at,
-  }));
-
-  return {
-    id: row.slug || String(row.place_id),
-    title: row.name,
-    city: row.city_name,
-    region: row.province_name,
-    kind: row.category_name,
-    image: coverImage,
-    rating: finiteNumber(row.average_rating) ?? 0,
-    lat: latitude ?? 0,
-    lon: longitude ?? 0,
-    address: row.address || `${row.city_name}، ${row.province_name}`,
-    description: row.description || "",
-    features: facilities.map((facility) => facility.name),
-    facilities,
-    financialLevel: toFinancialLevel(row.budget_level),
-    outsideCity: row.inside_city === false,
-    insideCity: row.inside_city,
-    approximateLocation: latitude === null || longitude === null,
-    images,
-    themes: (row.themes || []).map((theme) => theme.title),
-    reviews,
-    reviewCount: Number(row.review_count || 0),
-    ratingCount: Number(row.rating_count || 0),
-  } as PlaceWithApiData;
-}
-
-export async function getApiPlaces(params: PlaceListParams = {}) {
-  const requestParams: Record<string, string | number | boolean | undefined> = {
-    search: params.search,
-    city_id: params.city_id,
-    province_id: params.province_id,
-    category_id: params.category_id,
-    budget_level: params.budget_level,
-    inside_city: params.inside_city,
-    sort_by: params.sort_by,
-  };
-
-  const response = await apiGet<ApiPlacesResponse>("places", requestParams);
-  return response.places.map(mapApiPlace);
-}
-
-export async function getApiPlaceBySlug(slug: string) {
-  const response = await apiGet<ApiPlaceDetailResponse>(
-    `places/by-slug/${encodeURIComponent(slug)}`
-  );
-
-  return mapApiPlace(response.place);
-}
+function array<T>(data:unknown,key:string):T[]{const value=data&&typeof data==='object'?(data as Record<string,unknown>)[key]:null;if(!Array.isArray(value))throw Error('ساختار پاسخ سرور معتبر نیست.');return value as T[];}
+export async function getProvinces(signal?:AbortSignal){return array<ApiProvince>(await apiRequest('provinces',{signal}),'provinces');}
+export async function getCities(provinceId?:number,signal?:AbortSignal){return array<ApiCity>(await apiRequest('cities',{params:{province_id:provinceId},signal}),'cities');}
+export async function getCategories(signal?:AbortSignal){return array<ApiCategory>(await apiRequest('categories',{signal}),'categories');}
+export async function getPlaces(filters:PlaceFilters={},signal?:AbortSignal){return array<ApiPlace>(await apiRequest('places',{params:filters,signal}),'places').map(mapApiPlace);}
+export async function getPlace(id:string,signal?:AbortSignal){if(!/^\d+$/.test(id))throw Error('شناسه مکان معتبر نیست.');const result=await apiRequest<{place:ApiPlace}>(`places/${id}`,{signal});if(!result?.place)throw Error('اطلاعات مکان دریافت نشد.');return mapApiPlace(result.place);}

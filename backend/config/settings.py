@@ -15,16 +15,33 @@ SESSION_EXPIRE_AT_BROWSER_CLOSE = False
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = [
+    "localhost",
+    "127.0.0.1",
+]
 CSRF_TRUSTED_ORIGINS = [
     "http://localhost:3000",
     "http://127.0.0.1:3000",
 ]
+# Session cookie
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SECURE = False
+
+# CSRF cookie
+CSRF_COOKIE_HTTPONLY = False
+CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SECURE = False
+
+# Keep the session available after browser restart.
+SESSION_EXPIRE_AT_BROWSER_CLOSE = False
+SESSION_COOKIE_AGE = 60 * 60 * 24 * 14
 
 
 # Application definition
 
 INSTALLED_APPS = [
+    'apps.executions.apps.ExecutionsConfig',
     'apps.plans.apps.PlansConfig',
     'apps.accounts.apps.AccountsConfig',
     'django.contrib.admin',

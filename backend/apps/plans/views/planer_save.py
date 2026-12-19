@@ -40,6 +40,8 @@ def parse_place_id(value):
 
     if value is None:
         return None
+    if isinstance(value, bool):
+        raise ValueError("شناسه مکان معتبر نیست.")
 
     try:
         return int(value)
@@ -212,8 +214,8 @@ def save_plan(request):
             ):
                 raise ValueError("شماره روز یکی از فعالیت‌ها معتبر نیست.")
 
-            if activity_place is None:
-                raise ValueError("برای تمام فعالیت‌ها باید مکان انتخاب شود.")
+            if activity_place is None and activity_kind not in ("صبحانه", "ناهار", "شام"):
+                raise ValueError("برای فعالیت گردش باید مکان انتخاب شود.")
 
             if not isinstance(activity_kind, str):
                 raise ValueError("نوع یکی از فعالیت‌ها معتبر نیست.")
@@ -240,7 +242,8 @@ def save_plan(request):
                 if not distance.is_finite() or distance < 0:
                     raise ValueError("فاصله فعالیت معتبر نیست.")
 
-            place_ids.add(activity_place)
+            if activity_place is not None:
+                place_ids.add(activity_place)
 
             prepared_activities.append({
                 "title": activity_title.strip(),

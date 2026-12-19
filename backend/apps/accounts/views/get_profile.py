@@ -2,6 +2,7 @@
 from django.http import JsonResponse
 from django.views.decorators.http import require_GET
 from django.db import connection
+from django.core.files.storage import default_storage
 
 
 @require_GET
@@ -53,6 +54,13 @@ def get_profile(request):
             status=404
         )
 
+    profile_image_url = user[7]
+
+    if profile_image_url:
+        profile_image_url = request.build_absolute_uri(
+            default_storage.url(profile_image_url)
+    )
+
     # 4. برگرداندن اطلاعات پروفایل
     return JsonResponse(
         {
@@ -65,7 +73,7 @@ def get_profile(request):
                 "email": user[4],
                 "mobile": user[5],
                 "biography": user[6],
-                "profile_image_url": user[7],
+                "profile_image_url": profile_image_url,
                 "joined_at": user[8]
             }
         },
