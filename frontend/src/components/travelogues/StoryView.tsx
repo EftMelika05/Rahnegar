@@ -519,45 +519,6 @@ export function StoryView({
           )}
         </section>
 
-        {((showBody && (paragraphs.length > 0 || preview)) || place) && (
-          <article className={st.article}>
-            {showBody &&
-              (paragraphs.length > 0 ? (
-                paragraphs.map((p, i) => (
-                  <p key={i} className={i === 0 ? st.lead : undefined}>
-                    {p}
-                  </p>
-                ))
-              ) : (
-                <p className={st.placeholder}>
-                  متن سفرنامه هنوز نوشته نشده است.
-                </p>
-              ))}
-            {place &&
-              (() => {
-                const inner = (
-                  <>
-                    <span className={st.placeIcon}>
-                      <Ico name="pin" size={20} />
-                    </span>
-                    <span className={st.placeText}>
-                      <small>مکان این سفر</small>
-                      <strong>{place.title}</strong>
-                    </span>
-                    {!preview && <Ico name="arrow" size={18} />}
-                  </>
-                );
-                return preview ? (
-                  <div className={st.placeCard}>{inner}</div>
-                ) : (
-                  <Link className={st.placeCard} href={"/places/" + place.id}>
-                    {inner}
-                  </Link>
-                );
-              })()}
-          </article>
-        )}
-
         {photos.length > 0 && (
           <section className={st.block} aria-label="آلبوم سفر">
             <div className={st.blockHead}>
