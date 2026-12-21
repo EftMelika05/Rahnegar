@@ -41,13 +41,26 @@ def update_execution_item(request, execution_id, item_id):
                 _, _, day_number, execution_status, old_status, old_rating = item
                 if execution_status != "in_progress":
                     return api_error("فقط سفر در حال اجرا قابل ویرایش است.", 409)
+                if rating is not ... and old_status == "skipped" and status != "pending":
+                     return api_error("برای فعالیت صرف‌نظرشده امکان ثبت امتیاز وجود ندارد.", 409)
                 updates, params = [], []
+                
                 if status is not None:
                     updates.append("status = %s")
                     params.append(status)
-                if rating is not ...:
+                
+                if status == "skipped":
+                    updates.append("rating = NULL")
+
+                    cursor.execute(
+                      "DELETE FROM memories WHERE execution_item_id = %s",
+                     [item_id],
+                    )
+
+                elif rating is not ...:
                     updates.append("rating = %s")
                     params.append(rating)
+
                 updates.append("updated_at = CURRENT_TIMESTAMP")
                 params.extend([item_id])
                 cursor.execute(

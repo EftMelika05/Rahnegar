@@ -215,7 +215,7 @@ def save_plan(request):
                 raise ValueError("شماره روز یکی از فعالیت‌ها معتبر نیست.")
 
             if activity_place is None and activity_kind not in ("صبحانه", "ناهار", "شام"):
-                raise ValueError("برای فعالیت گردش باید مکان انتخاب شود.")
+                raise ValueError("برای فعالیت بازدید باید مکان انتخاب شود.")
 
             if not isinstance(activity_kind, str):
                 raise ValueError("نوع یکی از فعالیت‌ها معتبر نیست.")

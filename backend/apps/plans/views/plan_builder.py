@@ -224,7 +224,7 @@ def _schedule_day(day_number, selected_themes, mandatory, candidates, pool, budg
         if morning_start + 180 > 13 * 60:
             warnings.append(f"زمان رفت‌وآمد به {village['title']} باعث فشردگی برنامه روز {day_number} شده است.")
         activities.append(_activity(day_number, f"بازدید از {village['title']} · بخش اول", morning_start, morning_start + 180,
-                                    "گردش", village, route_in, duration=180, fullDay=True))
+                                    "بازدید", village, route_in, duration=180, fullDay=True))
         morning_anchor = village
         used_places.add(village["id"])
 
@@ -246,7 +246,7 @@ def _schedule_day(day_number, selected_themes, mandatory, candidates, pool, budg
             warnings.append(f"برای تکمیل بازدید تمام‌روزه از {village['title']} زمان کافی باقی نمانده است.")
         if second_end > second_start:
             activities.append(_activity(day_number, f"بازدید از {village['title']} · بخش دوم", second_start, second_end,
-                                        "گردش", village, route_back, duration=second_end-second_start, fullDay=True))
+                                        "بازدید", village, route_back, duration=second_end-second_start, fullDay=True))
         afternoon_anchor = village
 
     else:
@@ -281,7 +281,7 @@ def _schedule_day(day_number, selected_themes, mandatory, candidates, pool, budg
             if start_minute + duration > morning_end:
                 break
             activities.append(_activity(day_number, next_place["title"], start_minute, start_minute + duration,
-                                        "گردش", next_place, route, duration=duration))
+                                        "بازدید", next_place, route, duration=duration))
             used_places.add(next_place["id"])
             if next_place in pending:
                 pending.remove(next_place)
@@ -327,7 +327,7 @@ def _schedule_day(day_number, selected_themes, mandatory, candidates, pool, budg
             if start_minute + duration > afternoon_end:
                 break
             activities.append(_activity(day_number, next_place["title"], start_minute, start_minute + duration,
-                                        "گردش", next_place, route, duration=duration))
+                                        "بازدید", next_place, route, duration=duration))
             used_places.add(next_place["id"])
             if next_place in pending_afternoon:
                 pending_afternoon.remove(next_place)
@@ -343,7 +343,7 @@ def _schedule_day(day_number, selected_themes, mandatory, candidates, pool, budg
     dinner_place = dinner["place"] if dinner else None
     dinner_route = dinner.get("route") if dinner else {"duration_minutes": 0, "distance_km": None, "source": "estimate"}
     last_visit_end = max(
-        [int(a["endTime"][:2]) * 60 + int(a["endTime"][3:]) for a in activities if a["day"] == day_number and a["kind"] == "گردش"]
+        [int(a["endTime"][:2]) * 60 + int(a["endTime"][3:]) for a in activities if a["day"] == day_number and a["kind"] == "بازدید"]
         or [19 * 60]
     )
     dinner_start = max(19 * 60, last_visit_end + dinner_route.get("duration_minutes", 0))

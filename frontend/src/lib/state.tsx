@@ -104,6 +104,7 @@ async function restoreActiveTrip(): Promise<Trip | null> {
   try {
     const execution = await getActiveExecution();
 
+    if (!execution) return null;
     // دریافت اطلاعات کامل پلنی که سفر از روی آن شروع شده
     const plan = await getPlanFromServer(execution.planCardId);
 

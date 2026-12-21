@@ -79,9 +79,9 @@ def validate_plan_places(cursor, place_ids, activities, province_id, outside):
         if kind in MEAL_KINDS:
             if category not in ("کافه", "رستوران"):
                 raise ValueError("برای وعده غذایی باید کافه یا رستوران انتخاب شود.")
-        elif kind == "گردش":
+        elif kind == "بازدید":
             if category in ("کافه", "رستوران"):
-                raise ValueError("برای فعالیت گردش نمی‌توان کافه یا رستوران انتخاب کرد.")
+                raise ValueError("برای فعالیت بازدید نمی‌توان کافه یا رستوران انتخاب کرد.")
         else:
             raise ValueError(f"نوع فعالیت «{kind}» معتبر نیست.")
 
