@@ -1,7 +1,7 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { fa, places, type Story } from "@/lib/data";
+import { fa, type Story } from "@/lib/data";
 import { put, useStore } from "@/lib/state";
 import { Action, Empty, Heading } from "@/components/ui";
 import { Ico } from "./icons";
@@ -9,7 +9,7 @@ import { Photo, StoryView } from "./StoryView";
 import st from "./Editor.module.css";
 
 type Journal = NonNullable<Story["journal"]>;
-type Errors = { title?: boolean; city?: boolean; body?: boolean };
+type Errors = { title?: boolean; city?: boolean };
 
 export function Editor() {
   const params = useSearchParams(),
@@ -89,9 +89,7 @@ function StoryForm({ previous }: { previous: Story }) {
     { data, update, notice } = useStore();
   const [title, T] = useState(previous.title || ""),
     [city, C] = useState(previous.city || ""),
-    [body, B] = useState(previous?.body || ""),
     [image, P] = useState(previous?.image || "masal"),
-    [place, S] = useState(previous?.place || ""),
     [photos, setPhotos] = useState<string[]>(previous.photos || []),
     [journal, setJournal] = useState<Journal>(previous.journal || []);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -99,15 +97,13 @@ function StoryForm({ previous }: { previous: Story }) {
   const [dragging, setDragging] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const snapshot = JSON.stringify({ title, city, body, image, place, photos, journal });
+  const snapshot = JSON.stringify({ title, city, image, photos, journal });
   const [saved, setSaved] = useState(snapshot);
   const dirty = snapshot !== saved;
   const isPublished = previous.status === "published";
   const customCover = image.startsWith("data:");
   const author = previous.author || data.user?.name || "مسافر ره‌نگار";
   const avatar = data.user?.avatar && data.user.name === author ? data.user.avatar : undefined;
-  const words = body.trim() ? body.trim().split(/\s+/).length : 0;
-  const minutes = Math.max(1, Math.ceil(body.length / 650));
 
   // هشدار خروج از صفحه با تغییرات ذخیره‌نشده
   useEffect(() => {
@@ -122,8 +118,8 @@ function StoryForm({ previous }: { previous: Story }) {
 
   // سفرنامه‌ای که همین حالا در فرم است؛ ورودی پیش‌نمایش و کارت کنار صفحه
   const draftStory: Story = useMemo(
-    () => ({ ...previous, title: title.trim(), city: city.trim(), body: body.trim(), image, photos, journal, place: place || undefined, author }),
-    [previous, title, city, body, image, photos, journal, place, author],
+    () => ({ ...previous, title: title.trim(), city: city.trim(), image, photos, journal, place: previous.place, author }),
+    [previous, title, city, image, photos, journal, author],
   );
   const closePreview = useCallback(() => setPreviewOpen(false), []);
 
@@ -151,11 +147,10 @@ function StoryForm({ previous }: { previous: Story }) {
       ...previous,
       title: title.trim(),
       city: city.trim(),
-      body: body.trim(),
       image,
       photos,
       journal,
-      place: place || undefined,
+      place: previous.place,
       status,
       publishedAt: status === "published" ? previous.publishedAt || new Date().toISOString() : undefined,
     };
@@ -178,11 +173,11 @@ function StoryForm({ previous }: { previous: Story }) {
   }
   function save(publish: boolean) {
     if (publish) {
-      const next: Errors = { title: !title.trim(), city: !city.trim(), body: !body.trim() };
-      if (next.title || next.city || next.body) {
+      const next: Errors = { title: !title.trim(), city: !city.trim() };
+      if (next.title || next.city) {
         setErrors(next);
-        notice("عنوان، شهر و متن را کامل کن.");
-        const first = next.title ? "f-title" : next.city ? "f-city" : "f-body";
+        notice("عنوان و شهر یا منطقه را کامل کن.");
+        const first = next.title ? "f-title" : "f-city";
         document.getElementById(first)?.focus();
         return;
       }
@@ -194,14 +189,13 @@ function StoryForm({ previous }: { previous: Story }) {
       title: title.trim(),
       city: city.trim(),
       author,
-      body: body.trim(),
       image,
       photos,
       journal,
       likes: previous?.likes || 0,
-      place: place || undefined,
+      place: previous.place,
       trip: previous.trip,
-      summary: body.trim().slice(0, 200),
+      summary: journal.map((entry) => entry.text.trim()).filter(Boolean).join(" ").slice(0, 200),
       status: publish ? ("published" as const) : ("draft" as const),
       createdAt: previous?.createdAt || new Date().toISOString(),
       publishedAt: publish ? previous?.publishedAt || new Date().toISOString() : undefined,
@@ -222,7 +216,7 @@ function StoryForm({ previous }: { previous: Story }) {
   const checklist = [
     { label: "عنوان سفرنامه", done: !!title.trim(), required: true },
     { label: "شهر یا منطقه", done: !!city.trim(), required: true },
-    { label: "متن سفرنامه", done: !!body.trim(), required: true },
+    { label: "خاطرات روزانه", done: journal.some((entry) => !!entry.text.trim()), required: false },
     { label: "کاور اختصاصی", done: customCover, required: false },
     { label: "عکس در آلبوم", done: photos.length > 0, required: false },
   ];
@@ -253,30 +247,30 @@ function StoryForm({ previous }: { previous: Story }) {
                 <span className={st.step}>۱</span>
                 <div>
                   <h2>اطلاعات اصلی</h2>
-                  <p>عنوان و مکانی که سفرنامه دربارهٔ آن است.</p>
+                  <p>عنوان و منطقه‌ای که سفرنامه دربارهٔ آن است.</p>
                 </div>
               </header>
-              <div className={st.field}>
-                <label htmlFor="f-title">عنوان سفرنامه</label>
-                <input
-                  id="f-title"
-                  value={title}
-                  maxLength={100}
-                  aria-invalid={errors.title || undefined}
-                  onChange={(e) => {
-                    T(e.target.value);
-                    if (errors.title) setErrors((x) => ({ ...x, title: false }));
-                  }}
-                  placeholder="مثلاً: سه روز میان ابرهای ماسال"
-                />
-                <div className={st.meta}>
-                  {errors.title ? <span className={st.err}>عنوان را وارد کن.</span> : <span />}
-                  <small>{fa(title.length)} / {fa(100)}</small>
-                </div>
-              </div>
               <div className={st.twoCol}>
                 <div className={st.field}>
-                  <label htmlFor="f-city">شهر یا منطقه</label>
+                  <label htmlFor="f-title">عنوان سفرنامه</label>
+                  <input
+                    id="f-title"
+                    value={title}
+                    maxLength={100}
+                    aria-invalid={errors.title || undefined}
+                    onChange={(e) => {
+                      T(e.target.value);
+                      if (errors.title) setErrors((x) => ({ ...x, title: false }));
+                    }}
+                    placeholder="مثلاً: سه روز میان ابرهای ماسال"
+                  />
+                  <div className={st.meta}>
+                    {errors.title ? <span className={st.err}>عنوان را وارد کن.</span> : <span />}
+                    <small>{fa(title.length)} / {fa(100)}</small>
+                  </div>
+                </div>
+                <div className={st.field}>
+                  <label htmlFor="f-city">منطقه سفرنامه</label>
                   <input
                     id="f-city"
                     value={city}
@@ -286,19 +280,9 @@ function StoryForm({ previous }: { previous: Story }) {
                       C(e.target.value);
                       if (errors.city) setErrors((x) => ({ ...x, city: false }));
                     }}
+                    placeholder="مثلاً: فارس"
                   />
-                  {errors.city && <span className={st.err}>شهر یا منطقه را وارد کن.</span>}
-                </div>
-                <div className={st.field}>
-                  <label htmlFor="f-place">مکان مرتبط (اختیاری)</label>
-                  <select id="f-place" value={place} onChange={(e) => S(e.target.value)}>
-                    <option value="">بدون مکان مشخص</option>
-                    {places.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.title} · {p.city}
-                      </option>
-                    ))}
-                  </select>
+                  {errors.city && <span className={st.err}>منطقه سفرنامه را وارد کن.</span>}
                 </div>
               </div>
             </section>
@@ -351,43 +335,13 @@ function StoryForm({ previous }: { previous: Story }) {
               <small className={st.hint}>فایل را بکش و رها کن یا از دکمه انتخاب کن · حداکثر ۱٫۲ مگابایت</small>
             </section>
 
-            {/* ۳ — متن */}
-            <section className={st.card}>
+            {/* ۳ — آلبوم */}
+            <section className={st.card} aria-label="ویرایش تصاویر سفرنامه">
               <header className={st.cardHead}>
                 <span className={st.step}>۳</span>
                 <div>
-                  <h2>متن سفرنامه</h2>
-                  <p>خط اول به‌صورت برجسته نمایش داده می‌شود؛ با یک جملهٔ جذاب شروع کن.</p>
-                </div>
-              </header>
-              <div className={st.field}>
-                <label htmlFor="f-body" className={st.sr}>متن سفرنامه</label>
-                <textarea
-                  id="f-body"
-                  rows={12}
-                  value={body}
-                  maxLength={10000}
-                  aria-invalid={errors.body || undefined}
-                  onChange={(e) => {
-                    B(e.target.value);
-                    if (errors.body) setErrors((x) => ({ ...x, body: false }));
-                  }}
-                  placeholder="از اینکه چرا این سفر را رفتی، چه دیدی و چه حسی داشتی بنویس…"
-                />
-                <div className={st.meta}>
-                  {errors.body ? <span className={st.err}>متن سفرنامه را بنویس.</span> : <small>{fa(words)} کلمه · حدود {fa(minutes)} دقیقه مطالعه</small>}
-                  <small>{fa(body.length)} / {fa(10000)}</small>
-                </div>
-              </div>
-            </section>
-
-            {/* ۴ — آلبوم */}
-            <section className={st.card} aria-label="ویرایش تصاویر سفرنامه">
-              <header className={st.cardHead}>
-                <span className={st.step}>۴</span>
-                <div>
                   <h2>آلبوم سفر</h2>
-                  <p>عکس‌ها را اضافه، جایگزین یا حذف کن · هر عکس تا ۳۰۰ کیلوبایت.</p>
+                  <p>عکس‌ها را اضافه، جایگزین یا حذف کن.</p>
                 </div>
                 <span className={st.counter}>{fa(photos.length)} / {fa(6)}</span>
               </header>
@@ -436,19 +390,19 @@ function StoryForm({ previous }: { previous: Story }) {
               </div>
             </section>
 
-            {/* ۵ — خاطرات روزانه */}
+            {/* ۴ — خاطرات روزانه */}
             {journal.length > 0 && (
               <section className={st.card}>
                 <header className={st.cardHead}>
-                  <span className={st.step}>۵</span>
+                  <span className={st.step}>۴</span>
                   <div>
-                    <h2>عکس خاطرات روزانه</h2>
-                    <p>برای هر روز یک عکس انتخاب کن تا کنار خاطرهٔ همان روز نمایش داده شود.</p>
+                    <h2>خاطرات روزبه‌روز</h2>
+                    <p>عنوان و متن هر خاطره را همین‌جا، کنار تصویر همان روز ویرایش کن.</p>
                   </div>
                 </header>
                 <ul className={st.days}>
                   {journal.map((entry, i) => (
-                    <li className={st.day} key={i}>
+                    <li className={st.journalCard} key={i}>
                       <div className={st.dayThumb}>
                         {entry.photo ? (
                           <>
@@ -492,8 +446,26 @@ function StoryForm({ previous }: { previous: Story }) {
                       </div>
                       <div className={st.dayInfo}>
                         <span className={st.dayTag}>روز {fa(entry.day)}</span>
-                        <strong>{entry.title}</strong>
-                        {entry.text && <p>{entry.text}</p>}
+                        <label className={st.journalLabel} htmlFor={`journal-title-${i}`}>عنوان خاطره</label>
+                        <input
+                          id={`journal-title-${i}`}
+                          className={st.journalTitleInput}
+                          value={entry.title}
+                          maxLength={100}
+                          onChange={(e) => setJournal((old) => old.map((item, index) => index === i ? { ...item, title: e.target.value } : item))}
+                          placeholder="مثلاً بازدید از باغ ارم"
+                        />
+                        <label className={st.journalLabel} htmlFor={`journal-text-${i}`}>متن خاطره</label>
+                        <textarea
+                          id={`journal-text-${i}`}
+                          className={st.journalTextInput}
+                          value={entry.text}
+                          rows={4}
+                          maxLength={3000}
+                          onChange={(e) => setJournal((old) => old.map((item, index) => index === i ? { ...item, text: e.target.value } : item))}
+                          placeholder="اتفاق‌ها، حس‌وحال و جزئیات این روز را بنویس…"
+                        />
+                        <small className={st.journalCount}>{fa(entry.text.length)} / {fa(3000)} نویسه</small>
                       </div>
                     </li>
                   ))}
@@ -562,7 +534,7 @@ function StoryForm({ previous }: { previous: Story }) {
             <div className={st.miniBody}>
               <small>پیش‌نمایش کارت سفرنامه</small>
               <h3>{title.trim() || "عنوان سفرنامه"}</h3>
-              <p>{body.trim() ? body.trim().slice(0, 110) + (body.trim().length > 110 ? "…" : "") : "با نوشتن متن، خلاصهٔ آن اینجا دیده می‌شود."}</p>
+              <p>{journal.map((entry) => entry.text.trim()).filter(Boolean).join(" ").slice(0, 110) || "خاطرات روزانه را ویرایش کن تا خلاصه‌ای از آن‌ها اینجا نمایش داده شود."}{journal.map((entry) => entry.text.trim()).filter(Boolean).join(" ").length > 110 ? "…" : ""}</p>
               <div className={st.miniFoot}>
                 <span>{author}</span>
                 <span>{fa(photos.length)} عکس · {fa(journal.length)} روز</span>
