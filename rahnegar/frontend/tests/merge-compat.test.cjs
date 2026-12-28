@@ -1,0 +1,4 @@
+const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');const ts=require('typescript');
+const read=(file)=>fs.readFileSync(path.join(__dirname,'../src',file),'utf8');
+test('store exports a typed hook and keeps legacy local mutations blocked',()=>{const s=read('lib/state.tsx');assert.match(s,/export function useStore\(\): Store/);assert.match(s,/useContext\(Context\)/);assert.match(s,/update:unavailable/);assert.match(s,/acceptServerData:setData/);});
+test('backend plan and execution identifiers remain available in the typed models',()=>{const ast=ts.createSourceFile('data.ts',read('lib/data.ts'),ts.ScriptTarget.Latest,true);for(const [type,field] of [['Plan','serverId'],['Activity','executionItemId']]){const alias=ast.statements.find(x=>ts.isTypeAliasDeclaration(x)&&x.name.text===type);assert.ok(alias);assert.ok(alias.type.members.some(x=>x.name?.getText(ast)===field));}});

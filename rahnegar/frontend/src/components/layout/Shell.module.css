@@ -1,0 +1,308 @@
+.brandWordmark {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
+  min-width: max-content;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+.brandPersian {
+  color: var(--darkolive);
+  font-size: 1.35rem;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+}
+
+.brandEnglish {
+  direction: ltr;
+  color: var(--muted);
+  font-family: Arial, sans-serif;
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .brandPersian {
+    font-size: 1.15rem;
+  }
+
+  .brandEnglish {
+    font-size: 0.52rem;
+  }
+}
+
+/* Footer — scoped styles; shared global palette remains unchanged */
+.footer {
+  margin-top: clamp(3rem, 7vw, 6rem);
+  padding: 3.25rem 0 1.15rem;
+  color: var(--rn-ivory);
+  background: var(--rn-midnight);
+  border-top: 4px solid var(--rn-sand);
+}
+
+.footerContent {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: clamp(2rem, 5vw, 5rem);
+  align-items: start;
+  padding-bottom: 2.75rem;
+}
+
+.footerBrand,
+.footerColumn {
+  min-width: 0;
+}
+
+.footerLogo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.85rem;
+  color: var(--rn-ivory);
+}
+
+.footerBrandIcon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  color: var(--rn-midnight);
+  background: var(--rn-sand);
+  border-radius: 14px;
+}
+
+.footerBrandIcon svg {
+  width: 25px;
+  height: 25px;
+}
+
+.footer .brandPersian {
+  color: var(--rn-ivory);
+}
+
+.footer .brandEnglish {
+  color: var(--rn-smoke);
+}
+
+.footerDescription {
+  max-width: 290px;
+  margin-top: 1rem;
+  color: var(--rn-linen);
+  font-size: 0.9rem;
+  line-height: 1.9;
+}
+
+.footerHeading {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin: 0 0 1.15rem;
+  color: var(--rn-ivory);
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.footerHeading svg {
+  width: 19px;
+  height: 19px;
+  color: var(--rn-sand);
+}
+
+.footerLinks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem 1.25rem;
+}
+
+.footerLinks a,
+.footerExploreLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: fit-content;
+  color: var(--rn-linen);
+  font-size: 0.88rem;
+  transition:
+    color 160ms ease,
+    transform 160ms ease;
+}
+
+.footerLinks a svg,
+.footerExploreLink svg {
+  width: 16px;
+  height: 16px;
+  color: var(--rn-smoke);
+}
+
+.footerLinks a:hover,
+.footerExploreLink:hover {
+  color: var(--rn-sand);
+  transform: translateX(-2px);
+}
+
+.footerColumn .footerDescription {
+  margin: 0 0 0.9rem;
+}
+
+.footerExploreLink {
+  color: var(--rn-sand);
+  font-weight: 700;
+}
+
+.footerBottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid rgb(230 222 208 / 20%);
+  color: var(--rn-smoke);
+  font-size: 0.78rem;
+}
+
+/* Profile dropdown */
+.profileMenu {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.profileMenu > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.profileMenu > button svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Invisible bridge keeps the menu open while moving the pointer */
+.profileMenu::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  right: 0;
+  width: 100%;
+  height: 12px;
+}
+
+.profileDropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 50;
+
+  display: grid;
+  gap: 4px;
+  min-width: 220px;
+  padding: 8px;
+
+  background: var(--rn-ivory);
+  border: 1px solid var(--line);
+  border-radius: var(--rn-radius-md);
+  box-shadow: 0 12px 32px rgb(60 62 74 / 12%);
+
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(6px);
+  transition:
+    opacity 160ms ease,
+    transform 160ms ease,
+    visibility 160ms ease;
+}
+
+.profileMenu .dropdownOpen {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.profileDropdown a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+
+  color: var(--charcoal);
+  font-size: 0.88rem;
+  border-radius: 9px;
+  transition:
+    background 150ms ease,
+    color 150ms ease;
+}
+
+.profileDropdown a svg {
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+}
+
+.profileDropdown a:hover {
+  color: var(--darkolive);
+  background: var(--linen);
+}
+
+.profileDropdown a:hover svg {
+  color: var(--darkolive);
+}
+
+@media (max-width: 700px) {
+  .profileDropdown {
+    min-width: 200px;
+  }
+}
+
+@media (max-width: 850px) {
+  .footerContent {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2.5rem 2rem;
+  }
+
+  .footerBrand {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 560px) {
+  .footer {
+    padding-top: 2.4rem;
+  }
+
+  .footerContent {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem;
+    padding-bottom: 2rem;
+  }
+
+  .footerBrand {
+    grid-column: auto;
+  }
+
+  .footerLinks {
+    gap: 0.75rem 1rem;
+  }
+
+  .footerBottom {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.35rem;
+    font-size: 0.75rem;
+  }
+}
+
+.profileDropdown { inset-inline-end: 0; inset-inline-start: auto; right: auto; max-width: calc(100vw - 24px); }
+
+.brandMark { width:44px; height:44px; flex:none; display:block; border-radius:13px; }
+.profileDropdown .logoutButton { display:flex; align-items:center; gap:10px; text-align:start; width:100%; padding:11px 12px; margin-top:4px; border:0; border-top:1px solid var(--rn-linen); border-radius:0 0 9px 9px; background:transparent; color:var(--rn-midnight); font:inherit; font-size:.88rem; cursor:pointer; }
+.profileDropdown .logoutButton:hover { background:var(--rn-linen); }
+@media(max-width:700px){.brandMark{width:36px;height:36px;}}

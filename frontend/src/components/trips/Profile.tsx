@@ -24,6 +24,7 @@ import {
   Ban,
 } from "lucide-react";
 
+import { deleteStory } from "@/lib/travelogues-api";
 import { fa, places, plans, stories, type Plan, type Story } from "@/lib/data";
 
 import { useStore, type Trip } from "@/lib/state";
@@ -990,6 +991,7 @@ export function Profile() {
 
           {tab === "stories" && (
             <div className={s.contentSections}>
+              <Link className="button" href="/travelogues/new">ساخت سفرنامه جدید</Link>
               <ProfileRow
                 title="سفرنامه‌های منتشرشده"
                 icon={<CheckCircle2 size={19} />}
@@ -1005,6 +1007,7 @@ export function Profile() {
                   <div className={s.journalEmpty}>
                     <NotebookPen size={32} />
                     <h3>هنوز روایتی منتشر نکرده‌ای</h3>
+                    <Link href="/travelogues/new">نوشتن سفرنامه تازه</Link>
                     <p>پیش‌نویس‌های ذخیره‌شده‌ات را از بخش پایین منتشر کن.</p>
 
                     <Link href="/explore">
@@ -1028,10 +1031,14 @@ export function Profile() {
                         draft
                         onDelete={() => {
                           if (window.confirm("این پیش‌نویس حذف شود؟")) {
-                            update((d) => ({
-                              ...d,
-                              drafts: d.drafts.filter((x) => x.id !== story.id),
-                            }));
+                            deleteStory(story.id)
+                              .then(() =>
+                                acceptServerData((d) => ({
+                                  ...d,
+                                  drafts: d.drafts.filter((x) => x.id !== story.id),
+                                })),
+                              )
+                              .catch(() => notice("حذف پیش‌نویس ناموفق بود."));
                           }
                         }}
                       />
@@ -1109,7 +1116,7 @@ function JournalCard({
   draft?: boolean;
   onDelete?: () => void;
 }) {
-  const photo = story.image?.startsWith("data:")
+  const photo = /^(data:|https?:)/.test(story.image || "")
     ? story.image
     : story.photos?.[0] || story.journal?.find((j) => j.photo)?.photo;
 

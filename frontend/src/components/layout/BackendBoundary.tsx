@@ -10,7 +10,6 @@ export function BackendBoundary({ children }: { children: ReactNode }) {
 
   const unavailable: [RegExp, string][] = [
     [/^\/panel(?:$|\/(?!plancards\/new\/?$|runs\/\d+\/?$))/, "پنل کاربری"],
-    [/^\/travelogues(\/|$)/, "سفرنامه‌ها"],
   ];
 
   const item = unavailable.find(([pattern]) => pattern.test(pathname));

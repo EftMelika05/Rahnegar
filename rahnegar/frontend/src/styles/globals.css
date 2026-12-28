@@ -1,0 +1,134 @@
+/* Rahnegar shared foundation. Use --rn-* tokens for new work. Legacy names retain their existing values. */
+:root {
+  --rn-ivory: #F3F1EC;
+  --rn-sand: #C8B9A6;
+  --rn-smoke: #9FA3AD;
+  --rn-linen: #E6DED0;
+  --rn-midnight: #3C3E4A;
+  --rn-font-family: "Vazirmatn Variable", Vazirmatn, Tahoma, sans-serif;
+  --rn-radius-sm: 8px;
+  --rn-radius-md: 14px;
+  --rn-radius-lg: 20px;
+  --rn-space-1: 4px;
+  --rn-space-2: 8px;
+  --rn-space-3: 12px;
+  --rn-space-4: 16px;
+  --rn-space-6: 24px;
+  --rn-space-8: 32px;
+  --rn-shadow-sm: 0 5px 18px #3C3E4A06;
+  --ivory: #F3F1EC;
+  --surface: #FCFBF8;
+  --olive: #3C3E4A;
+  --darkolive: #30323D;
+  --charcoal: #3C3E4A;
+  --muted: #666873;
+  --line: #DBD5CD;
+  --sand: #E6DED0;
+  --sage: #C8B9A6;
+  --radius: 14px;
+  --smoke: #9FA3AD;
+  --linen: #E6DED0;
+  --midnight: #3C3E4A;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--ivory);
+  color: var(--charcoal);
+  font-family: "Vazirmatn Variable",Vazirmatn,Tahoma,sans-serif;
+  font-size: 15px;
+  line-height: 1.85;
+}
+h1,h2,h3,p {
+  margin: 0;
+}
+h1,h2,h3 {
+  line-height: 1.4;
+  letter-spacing: -.035em;
+}
+h1 {
+  font-size: clamp(2.05rem,4vw,3.65rem);
+  font-weight: 850;
+}
+h2 {
+  font-size: clamp(1.25rem,2.45vw,1.9rem);
+  font-weight: 800;
+}
+h3 {
+  font-size: 1.1rem;
+  font-weight: 750;
+}
+p {
+  margin-block: .45rem;
+  color: var(--muted);
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+button,input,select,textarea {
+  font: inherit;
+}
+button {
+  color: inherit;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: .42;
+  cursor: default;
+}
+input,textarea,select {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--charcoal);
+  padding: .58rem .83rem;
+  border-radius: 10px;
+  min-height: 45px;
+}
+textarea {
+  resize: vertical;
+  min-height: 96px;
+}
+input[type=checkbox] {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  accent-color: var(--olive);
+  flex: none;
+}
+label {
+  display: grid;
+  gap: .25rem;
+  font-weight: 600;
+}
+svg {
+  flex: none;
+  vertical-align: middle;
+}
+img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+:focus-visible {
+  outline: 3px solid #9FA3AD;
+  outline-offset: 4px;
+}
+.sr-only,.skip:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.skip:focus {
+  position: fixed;
+  z-index: 30;
+  inset: 1rem auto auto 1rem;
+  background: white;
+  padding: 1rem;
+}

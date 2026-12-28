@@ -12,6 +12,7 @@ import { logoutCurrentUser } from "./auth-api";
 import { getActiveExecution } from "./executions-api";
 import { getPlanFromServer } from "./plans-api";
 import { ApiError } from "./api-client";
+import { myStories } from "./travelogues-api";
 
 export type Trip = {
   id: string;
@@ -227,6 +228,27 @@ export function Provider({ children }: { children: ReactNode }) {
     const id = setTimeout(() => setMessage(""), 3000);
     return () => clearTimeout(id);
   }, [message]);
+  // Own travelogues come from the server whenever the signed-in user changes.
+  const userId = data.user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    myStories()
+      .then((items) => {
+        if (!cancelled)
+          setData((prev) => ({
+            ...prev,
+            drafts: items.filter((x) => x.status === "draft"),
+            published: items.filter((x) => x.status === "published"),
+          }));
+      })
+      .catch(() => {
+        if (!cancelled) setMessage("دریافت سفرنامه‌های شما ناموفق بود.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
   // The account endpoints for session restore/logout are not published in main yet.
   const unavailable = () =>
     setMessage("این عملیات هنوز به سرویس سرور متصل نشده است.");

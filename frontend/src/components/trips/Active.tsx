@@ -1,4 +1,5 @@
 "use client";
+import { createStoryFromTrip } from "@/lib/travelogues-api";
 import { digits } from "@/lib/jalali";
 import { formatAmountInput, parseAmountInput } from "@/lib/amount";
 import { useEffect, useState } from "react";
@@ -436,6 +437,9 @@ export function Active() {
       // ثبت پایان سفر در بک‌اند
       await completeExecution(t.id);
 
+      // پیش‌نویس خصوصی سفرنامه؛ خطای آن پایان سفر را برنمی‌گرداند.
+      const draft = await createStoryFromTrip(t.id).catch(() => null);
+
       // به‌روزرسانی وضعیت محلی پس از موفقیت بک‌اند
       acceptServerData((d) =>
         d.active?.id === t.id
@@ -443,9 +447,7 @@ export function Active() {
               ...d,
               active: null,
               history: put(d.history, result.trip),
-              drafts: [...d.drafts, ...d.published].some((x) => x.trip === t.id)
-                ? d.drafts
-                : put(d.drafts, result.story),
+              drafts: draft ? put(d.drafts, draft) : d.drafts,
             }
           : d,
       );

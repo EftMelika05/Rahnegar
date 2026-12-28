@@ -1,0 +1,7 @@
+const {test}=require('node:test');const assert=require('node:assert/strict');const ts=require('typescript');const fs=require('node:fs');require.extensions['.ts']=(m,f)=>m._compile(ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,f);
+const {validSchedule,isMeal,removeVisit}=require('../src/lib/planner.ts');
+const activity=(id,kind,time,endTime,place)=>({id,day:1,title:id,kind,time,endTime,place});
+const plan={days:1,activities:[activity('a','صبحانه','08:00','09:00','11'),activity('b','گردش','09:00','11:30','12'),activity('c','ناهار','12:00','13:00','13'),activity('d','شام','18:00','19:00','13')]};
+test('display validation accepts a backend plan with database IDs, not a local catalogue',()=>assert.ok(validSchedule(plan)));
+test('overlap, missing meal, and visit without a place fail basic validation',()=>{assert.equal(validSchedule({...plan,activities:plan.activities.slice(1)}),false);assert.equal(validSchedule({...plan,activities:plan.activities.map((a,i)=>i===1?{...a,time:'08:30'}:a)}),false);assert.equal(validSchedule({...plan,activities:plan.activities.map((a,i)=>i===1?{...a,place:undefined}:a)}),false);});
+test('removing a visit preserves meals and does not fabricate replacement activities',()=>{const result=removeVisit({...plan,wanted:['12']},'b');assert.equal(result.activities.length,3);assert.deepEqual(result.wanted,[]);assert.ok(result.activities.every(a=>isMeal(a.kind)));assert.ok(validSchedule(result));});

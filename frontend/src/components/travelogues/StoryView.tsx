@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { fa, places, type Story } from "@/lib/data";
+import { fa, type Story } from "@/lib/data";
 import { formatDate } from "@/lib/jalali";
 import { Picture } from "@/components/ui";
 import { Ico } from "./icons";
@@ -316,7 +316,7 @@ export function StoryView({
   const [flash, setFlash] = useState<number | null>(null);
   const dayRefs = useRef<(HTMLElement | null)[]>([]);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const place = places.find((p) => p.id === s.place);
+  const place = s.place && s.placeName ? { id: s.place, title: s.placeName } : undefined;
   const photos = useMemo(() => s.photos ?? [], [s.photos]);
   const journal = useMemo(() => s.journal ?? [], [s.journal]);
 
@@ -511,7 +511,7 @@ export function StoryView({
           ) : (
             <Link
               className={st.profileBtn}
-              href={"/people/" + encodeURIComponent(s.author)}
+              href={"/people/" + encodeURIComponent(s.authorUsername || s.author)}
             >
               مشاهده پروفایل
               <Ico name="arrow" size={16} />
@@ -675,6 +675,9 @@ export function StoryView({
                         {g.empty.map((i) => (
                           <li key={i} className={st.chip}>
                             {journal[i].title}
+                            {journal[i].placeId && !preview && (
+                              <Link href={"/places/" + journal[i].placeId}> (صفحهٔ مکان)</Link>
+                            )}
                           </li>
                         ))}
                       </ul>
