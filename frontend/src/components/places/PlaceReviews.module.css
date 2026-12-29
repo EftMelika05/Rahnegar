@@ -1,0 +1,17 @@
+/* هم‌پالت با سایت: surface #FCFBF8 · line #DBD5CD · sand #C8B9A6 · midnight #3C3E4A */
+.picker { border: 1px solid #dbd5cd; border-radius: 16px; background: #fcfbf8; padding: 8px 14px 12px; margin: 0; }
+.picker legend { padding: 0 6px; font-size: 0.85rem; font-weight: 700; color: #3c3e4a; }
+.row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.picker .row label { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; cursor: pointer; margin: 0; transition: transform 0.15s, background 0.15s; }
+.row label:hover { background: #e6ded0; transform: scale(1.08); }
+.row label:focus-within { outline: 3px solid #9fa3ad; }
+.row input, .sr { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); }
+.row svg { width: 28px; height: 28px; fill: transparent; stroke: #c8b9a6; stroke-width: 1.6; stroke-linejoin: round; }
+.row .on svg, .row:hover label svg { fill: #c79a4b; stroke: #c79a4b; }
+.row label:hover ~ label svg { fill: transparent; stroke: #c8b9a6; }
+.caption { margin-inline-start: 10px; font-size: 0.82rem; font-weight: 700; color: #666873; }
+.readonly { display: inline-flex; gap: 2px; vertical-align: middle; }
+.readonly i { display: inline-flex; }
+.readonly svg { width: 17px; height: 17px; fill: transparent; stroke: #c8b9a6; stroke-width: 1.6; }
+.readonly .on svg { fill: #c79a4b; stroke: #c79a4b; }
+@media (prefers-reduced-motion: reduce) { .row label { transition: none; } }

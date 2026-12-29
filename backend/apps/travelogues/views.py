@@ -204,7 +204,6 @@ def validate(cursor, data):
         "title": text_field(data, "title", 200, "عنوان"),
         "body": text_field(data, "body", 10000, "متن"),
         "city_id": optional_id(data.get("cityId"), "شهر"),
-        "place_id": optional_id(data.get("place"), "مکان"),
         "start_date": optional_date(data.get("startDate")),
         "end_date": optional_date(data.get("endDate")),
         "province_id": None,
@@ -235,7 +234,10 @@ def validate(cursor, data):
             "text": text_field(item, "text", 20000, "توضیح توقف"),
             "place_id": optional_id(item.get("placeId"), "مکان توقف"), "photo": item.get("photo"),
         })
-    wanted = {e["place_id"] for e in entries if e["place_id"]} | ({doc["place_id"]} - {None})
+    # مکان مرتبط را کاربر جداگانه انتخاب نمی‌کند؛ همان مکان‌های بازدیدشده است.
+    visited = [e["place_id"] for e in sorted(entries, key=lambda e: e["day"]) if e["place_id"]]
+    doc["place_id"] = visited[0] if visited else None
+    wanted = set(visited)
     names = {}
     if wanted:
         cursor.execute("SELECT place_id, name FROM places WHERE place_id = ANY(%s)", [list(wanted)])
@@ -481,3 +483,56 @@ def travelogue_like(request, slug):
         cursor.execute("SELECT COUNT(*) FROM travelogue_likes WHERE travelogue_id = %s", [found[0]])
         likes = cursor.fetchone()[0]
     return api_success(likes=likes, liked=request.method == "POST")
+
+
+def _commentable(cursor, slug, user_id):
+    cursor.execute("SELECT travelogue_id, user_id FROM travelogues WHERE slug = %s AND (status = 'published' OR user_id = %s)",
+                   [slug, user_id])
+    return cursor.fetchone()
+
+
+@require_http_methods(["GET", "POST"])
+def travelogue_comments(request, slug):
+    user_id = authenticated_user_id(request)
+    with connection.cursor() as cursor:
+        story = _commentable(cursor, slug, user_id)
+        if not story:
+            return api_error("سفرنامه پیدا نشد.", 404)
+        if request.method == "POST":
+            if not user_id:
+                return api_error("برای ثبت دیدگاه وارد حساب کاربری شوید.", 401)
+            try:
+                body = text_field(parse_json_body(request), "body", 1000, "دیدگاه")
+            except ValueError as exc:
+                return api_error(str(exc))
+            if len(body) < 2:
+                return api_error("متن دیدگاه خیلی کوتاه است.")
+            cursor.execute("INSERT INTO travelogue_comments (travelogue_id, user_id, body) VALUES (%s, %s, %s)",
+                           [story[0], user_id, body])
+        found = rows(cursor, """
+            SELECT c.comment_id AS id, c.body, c.created_at, c.user_id,
+                   COALESCE(NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), ''), u.username) AS name
+            FROM travelogue_comments c JOIN users u ON u.user_id = c.user_id
+            WHERE c.travelogue_id = %s ORDER BY c.created_at DESC, c.comment_id DESC LIMIT 100
+        """, [story[0]])
+    for item in found:
+        author = item.pop("user_id")
+        item["can_delete"] = user_id is not None and user_id in (author, story[1])
+    return api_success(status=201 if request.method == "POST" else 200, comments=found)
+
+
+@require_http_methods(["DELETE"])
+def travelogue_comment(request, slug, comment_id):
+    user_id = authenticated_user_id(request)
+    if not user_id:
+        return api_error("ابتدا وارد حساب کاربری شوید.", 401)
+    with connection.cursor() as cursor:
+        # نویسنده‌ی دیدگاه یا صاحب سفرنامه
+        cursor.execute("""
+            DELETE FROM travelogue_comments c USING travelogues t
+            WHERE c.comment_id = %s AND t.travelogue_id = c.travelogue_id AND t.slug = %s
+              AND (c.user_id = %s OR t.user_id = %s)
+        """, [comment_id, slug, user_id, user_id])
+        if cursor.rowcount == 0:
+            return api_error("دیدگاه پیدا نشد.", 404)
+    return api_success("دیدگاه حذف شد.")

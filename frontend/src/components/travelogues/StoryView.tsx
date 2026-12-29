@@ -133,305 +133,193 @@ function Lightbox({
   );
 }
 
-/* ───────── نقشهٔ مسیر سفر (الهام‌گرفته از صفحهٔ «پلن در حال اجرا») ───────── */
-type Day = NonNullable<Story["journal"]>[number];
-const hasMemory = (j: Day) => !!(j.photo || j.text?.trim());
+/* ───────── تزئینات نقشه (هم‌سبک نقشهٔ «پلن در حال اجرا») ───────── */
+type Entry = NonNullable<Story["journal"]>[number];
+type DayGroup = { day: number; entries: { entry: Entry; index: number }[] };
 
-function mapLayout(n: number) {
-  const W = 320;
-  const zig = n <= 5;
-  let H: number;
-  let pts: { x: number; y: number }[];
-  if (zig) {
-    const step = 92;
-    H = n * step + 56;
-    pts = Array.from({ length: n }, (_, i) => ({
-      x: i % 2 === 0 ? W * 0.7 : W * 0.3,
-      y: 28 + step * (i + 0.5),
-    }));
-  } else {
-    const per = 3,
-      step = 104,
-      rows = Math.ceil(n / per);
-    H = rows * step + 48;
-    pts = Array.from({ length: n }, (_, i) => {
-      const r = Math.floor(i / per),
-        c = i % per,
-        col = r % 2 === 0 ? c : per - 1 - c;
-      return {
-        x: W * (0.18 + 0.32 * col),
-        y: 24 + step * (r + 0.5) + (col % 2 ? 14 : -14),
-      };
-    });
-  }
-  let d = "";
-  pts.forEach((b, i) => {
-    if (i === 0) {
-      d = `M${b.x} ${b.y}`;
-      return;
-    }
-    const a = pts[i - 1],
-      dx = b.x - a.x,
-      dy = b.y - a.y;
-    if (Math.abs(dx) < 1) {
-      const o = (a.x > W / 2 ? 1 : -1) * 52;
-      d += ` C${a.x + o} ${a.y} ${b.x + o} ${b.y} ${b.x} ${b.y}`;
-    } else if (zig)
-      d += ` C${a.x} ${a.y + dy / 2} ${b.x} ${b.y - dy / 2} ${b.x} ${b.y}`;
-    else d += ` C${a.x + dx / 2} ${a.y} ${a.x + dx / 2} ${b.y} ${b.x} ${b.y}`;
-  });
-  return { W, H, pts, d };
-}
-
-function Tree({
-  x,
-  y,
-  s = 1,
-  tone = "#D9CDBD",
-}: {
-  x: number;
-  y: number;
-  s?: number;
-  tone?: string;
-}) {
+function Tree({ x, y, tone = "#c8b9a6" }: { x: number; y: number; tone?: string }) {
   return (
-    <g transform={`translate(${x} ${y}) scale(${s})`} fill={tone}>
-      <rect x="-1.5" y="0" width="3" height="10" fill="#C8B9A6" />
-      <path d="M0 -30 14 -8H-14Z" />
-      <path d="M0 -18 17 4H-17Z" />
+    <g opacity=".75">
+      <path d={`M${x} ${y - 15} l-9 13 h5 l-7 10 h22 l-7 -10 h5Z`} fill={tone} />
+      <path d={`M${x} ${y + 8}v6`} stroke="#81705d" strokeWidth="2" />
     </g>
   );
 }
 
-type DayNode = { day: number; title: string; has: boolean };
-
-function JourneyMap({
-  days,
-  active,
-  onPick,
-}: {
-  days: DayNode[];
-  active: number;
-  onPick: (i: number) => void;
-}) {
-  const { W, H, pts, d } = useMemo(() => mapLayout(days.length), [days.length]);
-  const filled = days.filter((x) => x.has).length;
-  const current = days[active] ?? days[0];
+/** نوار تپه و کوه بین روزها */
+function Landscape() {
   return (
-    <div className={st.mapCard}>
-      <div className={st.mapInfo}>
-        <small>مسیر سفر</small>
-        <h2>سفر، روز به روز</h2>
-        <p>
-          روز {fa(active + 1)} از {fa(days.length)}
-          {current?.title ? ` · ${current.title}` : ""}
-        </p>
-        <p>روی هر روز بزن تا به اولین خاطرهٔ همان روز بروی.</p>
-        <div className={st.legend}>
-          <span>
-            <i className={st.lgOn} />
-            دارای خاطره ({fa(filled)})
-          </span>
-          <span>
-            <i className={st.lgOff} />
-            بدون خاطره ({fa(days.length - filled)})
-          </span>
-        </div>
-      </div>
-      <div className={st.mapBox} style={{ aspectRatio: `${W} / ${H}` }}>
-        <svg
-          className={st.mapSvg}
-          viewBox={`0 0 ${W} ${H}`}
-          aria-hidden="true"
-          preserveAspectRatio="xMidYMid meet"
-        >
-          {[0.2, 0.5, 0.8].map((k, i) => (
-            <path
-              key={i}
-              d={`M-10 ${H * k} C${W * 0.25} ${H * k - 46} ${W * 0.5} ${H * k + 46} ${W + 10} ${H * k - 12}`}
-              fill="none"
-              stroke="#E6DED0"
-              strokeWidth="54"
-              strokeLinecap="round"
-              opacity=".75"
-            />
-          ))}
-          <Tree x={26} y={42} />
-          <Tree x={50} y={36} s={0.85} tone="#C9CBD2" />
-          <Tree x={W - 40} y={H * 0.5} s={0.9} />
-          <Tree x={W - 18} y={H * 0.5 + 6} s={0.8} tone="#C9CBD2" />
-          <Tree x={28} y={H - 30} s={0.9} />
-          <path
-            d={d}
-            fill="none"
-            stroke="#C8B9A6"
-            strokeWidth="4.5"
-            strokeDasharray="2 9"
-            strokeLinecap="round"
-          />
-        </svg>
-        {days.map((x, i) => (
-          <button
-            type="button"
-            key={i}
-            className={`${st.node} ${x.has ? st.nodeOn : ""} ${i === active ? st.nodeActive : ""}`}
-            style={{
-              left: `${(pts[i].x / W) * 100}%`,
-              top: `${(pts[i].y / H) * 100}%`,
-            }}
-            onClick={() => onPick(i)}
-            aria-label={`رفتن به روز ${fa(x.day)}${x.has ? "" : " (بدون خاطره)"}`}
-            aria-current={i === active ? "true" : undefined}
-          >
-            <span className={st.nodeLabel}>روز {fa(x.day)}</span>
-            <span className={st.nodeDot}>{fa(x.day)}</span>
-          </button>
-        ))}
-      </div>
-    </div>
+    <svg className={st.landscape} viewBox="0 0 600 60" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <path d="M-20 52 Q110 6 240 44 T500 36 T640 40" fill="none" stroke="#e6ded0" strokeWidth="18" />
+      <path d="M70 52 l26 -36 24 36 16 -22 20 22Z" fill="#c8b9a6" opacity=".55" />
+      <path d="M430 54 l22 -30 20 30 14 -18 16 18Z" fill="#c8b9a6" opacity=".45" />
+      <Tree x={196} y={40} />
+      <Tree x={217} y={44} tone="#9fa3ad" />
+      <Tree x={372} y={40} tone="#9fa3ad" />
+      <Tree x={540} y={42} />
+    </svg>
   );
+}
+
+function RouteMap({ groups, active, onPick }: { groups: DayGroup[]; active: number; onPick: (i: number) => void }) {
+  const height = groups.length * 82 + 40;
+  const nodes = groups.map((g, i) => ({
+    x: i % 2 ? 92 : 268,
+    y: 52 + i * 82,
+    day: g.day,
+    filled: g.entries.length > 0,
+    name: g.entries.map((e) => e.entry.placeName || e.entry.title).filter(Boolean)[0] || "بدون خاطره",
+    more: Math.max(0, g.entries.length - 1),
+  }));
+  return (
+    <svg className={st.routeSvg} viewBox={`0 0 360 ${height}`} role="group" aria-label="نقشهٔ مسیر روزهای سفر">
+      <rect width="360" height={height} rx="22" fill="#f3f1ec" />
+      {nodes.map((n, i) => (
+        <g key={"terrain" + i} aria-hidden="true">
+          <path d={`M-20 ${n.y + 22} Q80 ${n.y - 40} 180 ${n.y + 24} T380 ${n.y + 6}`} fill="none" stroke="#e6ded0" strokeWidth="23" opacity=".8" />
+          <path d={`M${i % 2 ? 268 : 34} ${n.y + 24} l16 -23 15 23 10 -14 12 14Z`} fill="#c8b9a6" opacity=".52" />
+          {[0, 1, 2].map((j) => (
+            <Tree key={j} x={(i % 2 ? 276 : 30) + j * 22} y={n.y - 17 + (j % 2) * 12} tone={j === 1 ? "#9fa3ad" : "#c8b9a6"} />
+          ))}
+        </g>
+      ))}
+      {nodes.slice(1).map((n, i) => {
+        const p = nodes[i];
+        return (
+          <path key={i} d={`M${p.x} ${p.y} C${p.x} ${p.y + 58} ${n.x} ${n.y - 58} ${n.x} ${n.y}`} fill="none"
+            stroke={n.filled ? "#3c3e4a" : "#c8b9a6"} strokeWidth="3.5" strokeLinecap="round" strokeDasharray="6 8" aria-hidden="true" />
+        );
+      })}
+      {nodes.map((n, i) => (
+        <g key={i} className={st.station} role="button" tabIndex={0} aria-label={`رفتن به روز ${fa(n.day)}`} onClick={() => onPick(i)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              onPick(i);
+            }
+          }}>
+          {i === active && <circle cx={n.x} cy={n.y} r="21" fill="#c79a4b" opacity=".35" />}
+          <circle cx={n.x} cy={n.y} r="14" fill={n.filled ? "#3c3e4a" : "#fcfbf8"} stroke="#3c3e4a" strokeWidth="1.5" />
+          <text x={n.x} y={n.y + 4.5} textAnchor="middle" fontSize="12" fill={n.filled ? "#fff" : "#3c3e4a"}>{fa(n.day)}</text>
+          <text x={n.x} y={n.y - 25} textAnchor="middle" fontSize="11" fontWeight="700" fill="#3c3e4a">روز {fa(n.day)}</text>
+          <text x={n.x} y={n.y + 32} textAnchor="middle" fontSize="10.5" fill="#666873">
+            {(n.name.length > 24 ? n.name.slice(0, 23) + "…" : n.name) + (n.more ? ` +${fa(n.more)}` : "")}
+          </text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/** تاریخ روز n سفر از روی تاریخ شروع */
+function dayDate(start: string | null | undefined, day: number) {
+  if (!start) return "";
+  const date = new Date(start + "T12:00:00");
+  date.setDate(date.getDate() + day - 1);
+  return formatDate(date.toISOString());
 }
 
 export type StoryViewProps = {
   story: Story;
-  /** تصویر پروفایل ناشر (در صورت وجود) */
+  /** تصویر پروفایل نویسنده (در صورت وجود) */
   avatar?: string;
   /** اگر مقدار بدهیم، دکمهٔ «ویرایش سفرنامه» روی کاور نمایش داده می‌شود */
   editHref?: string;
   /** دکمه‌های ذخیره/پسندیدن و… که روی کاور قرار می‌گیرند */
   actions?: ReactNode;
-  /** حالت پیش‌نمایش: لینک‌ها و دکمه‌های عملیاتی غیرفعال/پنهان می‌شوند */
+  /** حالت پیش‌نمایش: لینک‌ها غیرفعال می‌شوند */
   preview?: boolean;
 };
 
-export function StoryView({
-  story: s,
-  avatar,
-  editHref,
-  actions,
-  preview = false,
-}: StoryViewProps) {
+export function StoryView({ story: s, avatar, editHref, actions, preview = false }: StoryViewProps) {
   const [open, setOpen] = useState<number | null>(null);
   const [active, setActive] = useState(0);
-  const [flash, setFlash] = useState<number | null>(null);
   const dayRefs = useRef<(HTMLElement | null)[]>([]);
-  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const place = s.place && s.placeName ? { id: s.place, title: s.placeName } : undefined;
   const photos = useMemo(() => s.photos ?? [], [s.photos]);
   const journal = useMemo(() => s.journal ?? [], [s.journal]);
 
-  // متن روزنوشت‌ها وقتی خودکار از خاطرات ساخته شده باشد، دوباره زیر سفرنامه تکرار نمی‌شود
-  const generatedBody = journal
-    .map((j) => `روز ${fa(j.day)} · ${j.title}\n${j.text}`)
-    .join("\n\n");
-  const showBody = !journal.length || s.body.trim() !== generatedBody.trim();
-  const paragraphs = s.body
-    .split("\n")
-    .map((p) => p.trim())
-    .filter(Boolean);
-  const minutes = Math.max(1, Math.ceil(s.body.length / 650));
-  const dateValue = s.publishedAt || s.createdAt;
+  // همهٔ روزهای سفر؛ روزهای بدون خاطره هم روی مسیر دیده می‌شوند
+  const groups = useMemo<DayGroup[]>(() => {
+    const fromDates = s.startDate && s.endDate
+      ? Math.round((Date.parse(s.endDate) - Date.parse(s.startDate)) / 86_400_000) + 1
+      : 0;
+    const days = new Set(journal.map((j) => j.day));
+    for (let d = 1; d <= Math.min(fromDates, 60); d++) days.add(d);
+    return [...days].sort((a, b) => a - b).map((day) => ({
+      day,
+      entries: journal.map((entry, index) => ({ entry, index })).filter((x) => x.entry.day === day),
+    }));
+  }, [journal, s.startDate, s.endDate]);
+
+  const visited = useMemo(() => {
+    const map = new Map<string, { name: string; days: number[] }>();
+    journal.forEach((j) => {
+      if (!j.placeId) return;
+      const item = map.get(j.placeId) ?? { name: j.placeName || j.title, days: [] };
+      if (!item.days.includes(j.day)) item.days.push(j.day);
+      map.set(j.placeId, item);
+    });
+    return [...map.entries()];
+  }, [journal]);
+
+  // متنی که خودکار از خاطرات ساخته شده باشد دوباره تکرار نمی‌شود
+  const generatedBody = journal.map((j) => `روز ${fa(j.day)} · ${j.title}\n${j.text}`).join("\n\n");
+  const paragraphs = s.body.trim() === generatedBody.trim() ? [] : s.body.split("\n").map((p) => p.trim()).filter(Boolean);
+  const length = paragraphs.join(" ").length + journal.reduce((n, j) => n + j.text.length, 0);
+  const minutes = Math.max(1, Math.ceil(length / 650));
+  const tripDates = s.startDate
+    ? s.endDate && s.endDate !== s.startDate
+      ? `${dayDate(s.startDate, 1)} تا ${dayDate(s.endDate, 1)}`
+      : dayDate(s.startDate, 1)
+    : "";
+  const published = s.status === "published" && s.publishedAt;
 
   const { items, journalIndex } = useMemo(() => {
-    const list: LightboxItem[] = photos.map((src, i) => ({
-      src,
-      alt: `تصویر سفر ${fa(i + 1)}`,
-      caption: "آلبوم سفر",
-    }));
+    const list: LightboxItem[] = photos.map((src, i) => ({ src, alt: `عکس آلبوم ${fa(i + 1)}`, caption: "آلبوم سفر" }));
     const map: Record<number, number> = {};
     journal.forEach((j, i) => {
       if (j.photo) {
         map[i] = list.length;
-        list.push({
-          src: j.photo,
-          alt: j.title,
-          caption: `روز ${fa(j.day)} · ${j.title}`,
-        });
+        list.push({ src: j.photo, alt: j.title, caption: `روز ${fa(j.day)} · ${j.title}` });
       }
     });
     return { items: list, journalIndex: map };
   }, [photos, journal]);
 
-  // خاطره‌ها بر اساس روز گروه می‌شوند: هر روز فقط یک بار (یک دایره، یک عنوان)
-  const groups = useMemo(() => {
-    type G = {
-      day: number;
-      mem: { i: number; flip: boolean }[];
-      empty: number[];
-      title: string;
-    };
-    const list: G[] = [];
-    const byDay = new Map<number, G>();
-    let seq = 0;
-    journal.forEach((j, i) => {
-      let g = byDay.get(j.day);
-      if (!g) {
-        g = { day: j.day, mem: [], empty: [], title: "" };
-        byDay.set(j.day, g);
-        list.push(g);
-      }
-      if (hasMemory(j)) {
-        g.mem.push({ i, flip: j.photo ? seq++ % 2 === 1 : false });
-        if (!g.title) g.title = j.title;
-      } else g.empty.push(i);
-    });
-    list.forEach((g) => {
-      if (!g.title) g.title = journal[g.empty[0]]?.title ?? "";
-    });
-    return list;
-  }, [journal]);
-  const dayNodes = useMemo<DayNode[]>(
-    () =>
-      groups.map((g) => ({
-        day: g.day,
-        title: g.title,
-        has: g.mem.length > 0,
-      })),
-    [groups],
-  );
-
-  const goToDay = useCallback((gi: number) => {
-    const el = dayRefs.current[gi];
-    if (!el) return;
-    el.scrollIntoView({ behavior: "smooth", block: "start" });
-    el.focus({ preventScroll: true });
-    setActive(gi);
-    setFlash(gi);
-    if (flashTimer.current) clearTimeout(flashTimer.current);
-    flashTimer.current = setTimeout(() => setFlash(null), 1500);
+  const goToDay = useCallback((i: number) => {
+    setActive(i);
+    dayRefs.current[i]?.scrollIntoView({ behavior: "smooth", block: "start" });
+    dayRefs.current[i]?.focus({ preventScroll: true });
   }, []);
 
-  // هر روزی که در صفحه به آن رسیدیم، روی نقشه فعال می‌شود
   useEffect(() => {
     const els = dayRefs.current.filter(Boolean) as HTMLElement[];
     if (!els.length || typeof IntersectionObserver === "undefined") return;
     const io = new IntersectionObserver(
       (list) => {
-        const seen = list
-          .filter((e) => e.isIntersecting)
-          .sort(
-            (a, b) => a.boundingClientRect.top - b.boundingClientRect.top,
-          )[0];
-        if (seen) setActive(Number((seen.target as HTMLElement).dataset.day));
+        const seen = list.find((e) => e.isIntersecting);
+        if (seen) setActive(Number((seen.target as HTMLElement).dataset.index));
       },
       { rootMargin: "-35% 0px -55% 0px" },
     );
     els.forEach((e) => io.observe(e));
     return () => io.disconnect();
   }, [groups]);
-  useEffect(
-    () => () => {
-      if (flashTimer.current) clearTimeout(flashTimer.current);
-    },
-    [],
-  );
 
   const close = useCallback(() => setOpen(null), []);
   const move = useCallback(
-    (d: number) =>
-      setOpen((i) => (i === null ? i : (i + d + items.length) % items.length)),
+    (d: number) => setOpen((i) => (i === null ? i : (i + d + items.length) % items.length)),
     [items.length],
   );
+
+  const facts = [
+    { label: "مقصد", value: s.city },
+    { label: "تاریخ سفر", value: tripDates },
+    { label: "طول سفر", value: groups.length ? `${fa(groups.length)} روز` : "" },
+    { label: "خاطره‌ها", value: journal.length ? fa(journal.length) : "" },
+    { label: "مکان‌ها", value: visited.length ? fa(visited.length) : "" },
+    { label: "عکس‌ها", value: items.length ? fa(items.length) : "" },
+  ].filter((f) => f.value);
 
   return (
     <>
@@ -453,245 +341,155 @@ export function StoryView({
             </div>
           )}
           <div className={st.heroBody}>
-            <div className={st.tags}>
-              <span className={st.tag}>
-                <Ico name="pin" size={15} />
-                {s.city || "شهر سفر"}
-              </span>
-              {place && <span className={st.tag}>{place.title}</span>}
-            </div>
+            <span className={st.tag}>
+              <Ico name="pin" size={15} />
+              {s.city || "شهر سفر"}
+            </span>
             <h1>{s.title || "عنوان سفرنامه"}</h1>
-            <ul className={st.meta}>
-              <li>
-                <Ico name="clock" size={16} />
-                {fa(minutes)} دقیقه مطالعه
-              </li>
-              {photos.length > 0 && (
-                <li>
-                  <Ico name="image" size={16} />
-                  {fa(photos.length)} عکس
-                </li>
-              )}
-              {journal.length > 0 && (
-                <li>
-                  <Ico name="book" size={16} />
-                  {fa(journal.length)} روز خاطره
-                </li>
-              )}
-            </ul>
+            <p>
+              {tripDates && <span><Ico name="calendar" size={15} /> {tripDates}</span>}
+              <span><Ico name="clock" size={15} /> {fa(minutes)} دقیقه مطالعه</span>
+            </p>
           </div>
         </header>
 
-        <section className={st.byline} aria-label="ناشر سفرنامه">
-          <span className={st.avatar}>
-            {avatar ? (
-              /* eslint-disable-next-line @next/next/no-img-element */ <img
-                src={avatar}
-                alt=""
-              />
-            ) : (
-              (s.author || "؟").slice(0, 1)
-            )}
-          </span>
-          <div className={st.who}>
-            <small>ناشر سفرنامه</small>
-            <strong>{s.author}</strong>
-            <span>
-              <Ico name="calendar" size={14} />
-              {dateValue
-                ? `منتشر شده در ${formatDate(dateValue)}`
-                : "هنوز منتشر نشده"}
+        <section className={st.passport} aria-label="خلاصهٔ سفر">
+          <div className={st.author}>
+            <span className={st.avatar}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {avatar ? <img src={avatar} alt="" /> : (s.author || "؟").slice(0, 1)}
             </span>
+            <div>
+              <small>نویسنده</small>
+              {preview ? (
+                <strong>{s.author}</strong>
+              ) : (
+                <Link href={"/people/" + encodeURIComponent(s.authorUsername || s.author)}><strong>{s.author}</strong></Link>
+              )}
+              <small>{published ? `انتشار: ${formatDate(s.publishedAt!)}` : "پیش‌نویس خصوصی"}</small>
+            </div>
           </div>
-          {preview ? (
-            <span className={st.profileBtn} aria-disabled="true">
-              مشاهده پروفایل
-              <Ico name="arrow" size={16} />
-            </span>
-          ) : (
-            <Link
-              className={st.profileBtn}
-              href={"/people/" + encodeURIComponent(s.authorUsername || s.author)}
-            >
-              مشاهده پروفایل
-              <Ico name="arrow" size={16} />
-            </Link>
-          )}
+          <dl className={st.facts}>
+            {facts.map((f) => (
+              <div key={f.label}>
+                <dt>{f.label}</dt>
+                <dd>{f.value}</dd>
+              </div>
+            ))}
+          </dl>
         </section>
 
-        {((showBody && (paragraphs.length > 0 || preview)) || place) && (
-          <article className={st.article}>
-            {showBody &&
-              (paragraphs.length > 0 ? (
-                paragraphs.map((p, i) => (
-                  <p key={i} className={i === 0 ? st.lead : undefined}>
-                    {p}
-                  </p>
-                ))
-              ) : (
-                <p className={st.placeholder}>
-                  متن سفرنامه هنوز نوشته نشده است.
-                </p>
-              ))}
-            {place &&
-              (() => {
-                const inner = (
-                  <>
-                    <span className={st.placeIcon}>
-                      <Ico name="pin" size={20} />
-                    </span>
-                    <span className={st.placeText}>
-                      <small>مکان این سفر</small>
-                      <strong>{place.title}</strong>
-                    </span>
-                    {!preview && <Ico name="arrow" size={18} />}
-                  </>
-                );
-                return preview ? (
-                  <div className={st.placeCard}>{inner}</div>
-                ) : (
-                  <Link className={st.placeCard} href={"/places/" + place.id}>
-                    {inner}
-                  </Link>
-                );
-              })()}
+        {paragraphs.length > 0 && (
+          <article className={st.intro}>
+            <span className={st.tape} aria-hidden="true" />
+            <h2>پیش از راه</h2>
+            {paragraphs.map((p, i) => <p key={i}>{p}</p>)}
           </article>
         )}
 
+        {groups.length > 0 && (
+          <section className={st.mapCard} aria-label="مسیر سفر">
+            <div>
+              <small>مسیر سفر</small>
+              <h2>سفر، روز به روز</h2>
+              <p>هر ایستگاه، یک روز و یک خاطرهٔ تازه. روی هر کدام بزن تا به همان روز بروی.</p>
+              <p className={st.current}>روز {fa(groups[Math.min(active, groups.length - 1)].day)} از {fa(groups[groups.length - 1].day)}</p>
+            </div>
+            <RouteMap groups={groups} active={active} onPick={goToDay} />
+          </section>
+        )}
+
+        {groups.map((g, gi) => (
+          <section
+            className={st.day}
+            key={g.day}
+            data-index={gi}
+            tabIndex={-1}
+            ref={(el) => {
+              dayRefs.current[gi] = el;
+            }}
+            aria-label={`روز ${fa(g.day)}`}
+          >
+            <Landscape />
+            <header className={st.dayHead}>
+              <span className={st.stamp}><small>روز</small>{fa(g.day)}</span>
+              <div>
+                <h2>{g.entries.length ? g.entries.map((e) => e.entry.placeName || e.entry.title).filter((v, i, a) => v && a.indexOf(v) === i).join(" ← ") : "روزی بدون خاطرهٔ ثبت‌شده"}</h2>
+                {s.startDate && <small>{dayDate(s.startDate, g.day)}</small>}
+              </div>
+            </header>
+            <div className={st.trail}>
+              {g.entries.map(({ entry: j, index }, k) => {
+                const text = j.text?.trim();
+                // چیدمان‌ها به‌نوبت عوض می‌شوند: عکس راست، عکس چپ، عکس تمام‌عرض
+                const layout = j.photo && text ? [st.right, st.left, st.wide][index % 3] : st.solo;
+                return (
+                  <article className={`${st.entry} ${layout}`} key={index}>
+                    <span className={st.dot} aria-hidden="true">{fa(k + 1)}</span>
+                    {j.photo && (
+                      <button type="button" className={st.polaroid} onClick={() => setOpen(journalIndex[index])} aria-label={`بزرگ‌نمایی عکس ${j.title}`}>
+                        <span className={st.tape} aria-hidden="true" />
+                        <Photo src={j.photo} alt={j.title} />
+                        <span className={st.caption}>{j.placeName || j.title}</span>
+                      </button>
+                    )}
+                    <div className={text ? st.note : st.ticket}>
+                      <h3>{j.title}</h3>
+                      {text && <p>{text}</p>}
+                      {j.placeId &&
+                        (preview ? (
+                          <span className={st.placeLink}><Ico name="pin" size={14} /> {j.placeName}</span>
+                        ) : (
+                          <Link className={st.placeLink} href={"/places/" + j.placeId}><Ico name="pin" size={14} /> {j.placeName}</Link>
+                        ))}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        ))}
+
         {photos.length > 0 && (
           <section className={st.block} aria-label="آلبوم سفر">
-            <div className={st.blockHead}>
-              <h2>آلبوم سفر</h2>
-              <span className={st.count}>{fa(photos.length)} عکس</span>
-            </div>
-            <div className={st.mosaic} data-count={Math.min(photos.length, 7)}>
+            <h2>آلبوم سفر <small>{fa(photos.length)} عکس</small></h2>
+            <div className={st.album}>
               {photos.map((p, i) => (
-                <button
-                  type="button"
-                  key={i}
-                  className={st.tile}
-                  onClick={() => setOpen(i)}
-                  aria-label={`بزرگ‌نمایی تصویر ${fa(i + 1)}`}
-                >
-                  <Photo src={p} alt={`تصویر سفر ${fa(i + 1)}`} />
+                <button type="button" key={i} className={st.polaroid} onClick={() => setOpen(i)} aria-label={`بزرگ‌نمایی تصویر ${fa(i + 1)}`}>
+                  <span className={st.tape} aria-hidden="true" />
+                  <Photo src={p} alt={`عکس آلبوم ${fa(i + 1)}`} />
                 </button>
               ))}
             </div>
           </section>
         )}
 
-        {journal.length > 0 && (
-          <section
-            className={`${st.block} ${st.wide}`}
-            aria-label="خاطرات روزبه‌روز"
-          >
-            <div className={st.blockHead}>
-              <h2>خاطرات روزبه‌روز</h2>
-              <span className={st.count}>{fa(groups.length)} روز</span>
-            </div>
-            {groups.length > 1 && (
-              <JourneyMap
-                days={dayNodes}
-                active={Math.min(active, groups.length - 1)}
-                onPick={goToDay}
-              />
-            )}
-            <div className={st.days}>
-              {groups.map((g, gi) => (
-                <section
-                  className={st.dayGroup}
-                  key={gi}
-                  aria-label={`روز ${fa(g.day)}`}
-                >
-                  <header className={st.dayHead}>
-                    <span className={st.dayPill}>روز {fa(g.day)}</span>
-                    <span className={st.dayLine} />
-                    <small>{fa(g.mem.length + g.empty.length)} رویداد</small>
-                  </header>
-                  {g.mem.map((m, k) => {
-                    const j = journal[m.i];
-                    const text = j.text?.trim();
-                    return (
-                      <article
-                        key={m.i}
-                        ref={
-                          k === 0
-                            ? (el) => {
-                                dayRefs.current[gi] = el;
-                              }
-                            : undefined
-                        }
-                        data-day={gi}
-                        tabIndex={-1}
-                        className={`${st.entry} ${j.photo ? (m.flip ? st.flip : "") : st.noPhoto} ${k === 0 && flash === gi ? st.flash : ""}`}
-                      >
-                        {j.photo && (
-                          <button
-                            type="button"
-                            className={st.entryPhoto}
-                            onClick={() => setOpen(journalIndex[m.i])}
-                            aria-label={`بزرگ‌نمایی عکس ${j.title}`}
-                          >
-                            <Photo src={j.photo} alt={j.title} />
-                            <span className={st.zoom}>
-                              <Ico name="plus" size={14} />
-                            </span>
-                          </button>
-                        )}
-                        <div className={st.entryBody}>
-                          <h3>{j.title}</h3>
-                          {text && <p>{text}</p>}
-                        </div>
-                      </article>
-                    );
-                  })}
-                  {g.empty.length > 0 && (
-                    <div
-                      className={`${st.empties} ${g.mem.length === 0 && flash === gi ? st.flash : ""}`}
-                      ref={
-                        g.mem.length === 0
-                          ? (el) => {
-                              dayRefs.current[gi] = el;
-                            }
-                          : undefined
-                      }
-                      data-day={gi}
-                      tabIndex={-1}
-                    >
-                      <div className={st.emptiesHead}>
-                        <span className={st.emptiesIcon}>
-                          <Ico name="book" size={18} />
-                        </span>
-                        <div>
-                          <strong>رویدادهای بدون خاطره</strong>
-                          <small>
-                            برای{" "}
-                            {g.empty.length > 1 ? "این رویدادها" : "این رویداد"}{" "}
-                            عکس یا متنی ثبت نشده است.
-                          </small>
-                        </div>
-                      </div>
-                      <ul className={st.chips}>
-                        {g.empty.map((i) => (
-                          <li key={i} className={st.chip}>
-                            {journal[i].title}
-                            {journal[i].placeId && !preview && (
-                              <Link href={"/places/" + journal[i].placeId}> (صفحهٔ مکان)</Link>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </section>
-              ))}
+        {visited.length > 0 && (
+          <section className={st.block} aria-label="مکان‌های دیده‌شده">
+            <h2>مکان‌های دیده‌شده <small>{fa(visited.length)} مکان</small></h2>
+            <div className={st.places}>
+              {visited.map(([id, place]) => {
+                const inner = (
+                  <>
+                    <Ico name="pin" size={20} />
+                    <span><strong>{place.name}</strong><small>روز {place.days.map((d) => fa(d)).join("، ")}</small></span>
+                  </>
+                );
+                return preview ? (
+                  <div key={id}>{inner}</div>
+                ) : (
+                  <Link key={id} href={"/places/" + id}>{inner}</Link>
+                );
+              })}
             </div>
           </section>
         )}
+
+        {!paragraphs.length && !journal.length && !photos.length && (
+          <p className={st.empty}>هنوز متنی برای این سفرنامه نوشته نشده است.</p>
+        )}
       </div>
-      {open !== null && (
-        <Lightbox items={items} index={open} onClose={close} onMove={move} />
-      )}
+      {open !== null && <Lightbox items={items} index={open} onClose={close} onMove={move} />}
     </>
   );
 }

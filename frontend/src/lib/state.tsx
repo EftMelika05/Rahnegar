@@ -13,6 +13,7 @@ import { getActiveExecution } from "./executions-api";
 import { getPlanFromServer } from "./plans-api";
 import { ApiError } from "./api-client";
 import { myStories } from "./travelogues-api";
+import { getSaved } from "./saves-api";
 
 export type Trip = {
   id: string;
@@ -233,6 +234,13 @@ export function Provider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
+    getSaved()
+      .then((r) => {
+        if (!cancelled) setData((prev) => ({ ...prev, saved: r.keys }));
+      })
+      .catch(() => {
+        if (!cancelled) setMessage("دریافت ذخیره‌ها ناموفق بود.");
+      });
     myStories()
       .then((items) => {
         if (!cancelled)

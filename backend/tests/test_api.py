@@ -187,6 +187,34 @@ class ApiTests(TestCase):
         self.assertEqual(self.send(self.a, "put", f"/api/plans/{plan_id}/update/", generated.json()["plan"]).status_code in (400, 409), True)
         self.assertEqual(self.send(self.a, "delete", f"/api/plans/{plan_id}/delete/").status_code, 409)
 
+    def test_save_and_derived_place(self):
+        url = f"/api/saves/place/{self.place}/"
+        self.assertEqual(self.send(Client(), "post", url).status_code, 401)
+        self.assertEqual(self.send(self.a, "post", url).status_code, 200)
+        self.assertEqual(self.send(self.a, "post", url).status_code, 200)
+        self.assertEqual(self.send(self.a, "post", "/api/saves/place/999999/").status_code, 404)
+        story = self.send(self.a, "post", "/api/travelogues/", self.story(place="999999")).json()["travelogue"]
+        self.assertEqual(story["place"], str(self.place))
+        self.assertEqual(self.send(self.b, "post", f"/api/saves/story/{story['id']}/").status_code, 404)
+        self.assertEqual(self.send(self.a, "post", f"/api/saves/story/{story['id']}/").status_code, 200)
+        saved = self.a.get("/api/saves/").json()
+        self.assertEqual(sorted(saved["keys"]), sorted([f"place:{self.place}", f"story:{story['id']}"]))
+        self.assertEqual(self.b.get("/api/saves/").json()["keys"], [])
+        self.assertEqual(self.send(self.a, "delete", url).status_code, 200)
+        self.assertEqual(len(self.a.get("/api/saves/").json()["places"]), 0)
+
+    def test_story_comments(self):
+        story = self.send(self.a, "post", "/api/travelogues/", self.story()).json()["travelogue"]
+        url = f"/api/travelogues/{story['id']}/comments/"
+        self.assertEqual(self.send(self.b, "post", url, {"body": "سلام"}).status_code, 404)
+        self.send(self.a, "put", f"/api/travelogues/{story['id']}/", dict(story, status="published"))
+        self.assertEqual(self.send(Client(), "post", url, {"body": "سلام"}).status_code, 401)
+        self.assertEqual(self.send(self.b, "post", url, {"body": " "}).status_code, 400)
+        made = self.send(self.a, "post", url, {"body": "سلام"}).json()["comments"][0]
+        self.assertFalse(Client().get(url).json()["comments"][0]["can_delete"])
+        self.assertEqual(self.send(self.b, "delete", f"{url}{made['id']}/").status_code, 404)
+        self.assertEqual(self.send(self.a, "delete", f"{url}{made['id']}/").status_code, 200)
+
 
 class ThemeScoreTests(TestCase):
     def test_selected_theme_matches_place_category(self):

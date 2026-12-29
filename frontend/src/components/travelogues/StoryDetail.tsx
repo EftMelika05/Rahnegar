@@ -2,7 +2,8 @@
 import Link from 'next/link';
 import st from './StoryDetail.module.css';
 import { type Story } from '@/lib/data';
-import { Action, Comments, Like, Save } from '@/components/ui';
+import { Action, Like, Save } from '@/components/ui';
+import { StoryComments } from './StoryComments';
 import { useStore } from '@/lib/state';
 import { StoryView } from './StoryView';
 
@@ -41,7 +42,7 @@ export function StoryDetail({ story: s }: { story: Story }) {
           <Action href={'/builder?plan=' + encodeURIComponent(s.planId)}>استفاده از برنامه این سفر</Action>
         </aside>
       )}
-      <div className={st.comments}><Comments id={'story:' + s.id} /></div>
+      <div className={st.comments}><StoryComments slug={s.id} /></div>
     </div>
   );
 }

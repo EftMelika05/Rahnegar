@@ -8,6 +8,19 @@ import { formatDate } from "@/lib/jalali";
 import { useStore } from "@/lib/state";
 import { apiErrorMessage, useApiResource } from "@/lib/use-api-resource";
 import { ApiStatus } from "../ui/ApiStatus";
+import s from "./PlaceReviews.module.css";
+
+const LABELS = ["", "ضعیف", "معمولی", "خوب", "خیلی خوب", "عالی"];
+const Star = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 3.2l2.7 5.5 6 .9-4.35 4.2 1.05 6L12 17l-5.4 2.8 1.05-6L3.3 9.6l6-.9z" />
+  </svg>
+);
+const Stars = ({ value }: { value: number }) => (
+  <span className={s.readonly} role="img" aria-label={`${fa(value)} از ۵`}>
+    {[1, 2, 3, 4, 5].map((n) => <i key={n} className={n <= value ? s.on : undefined}><Star /></i>)}
+  </span>
+);
 
 type Review = { review_id: number; rating: number | null; review_text: string; created_at: string; full_name: string; is_owner: boolean };
 export type ReviewStats = { average_rating: number | null; review_count: number };
@@ -66,7 +79,7 @@ export function PlaceReviews({ placeId, onStats }: { placeId: string; onStats: (
         <div className="comment" key={r.review_id}>
           <strong>{r.full_name}</strong>
           <p style={{ whiteSpace: "pre-wrap" }}>{r.review_text}</p>
-          {r.rating ? <small>★ {fa(r.rating)} از ۵ · </small> : null}
+          {r.rating ? <><Stars value={r.rating} />{" "}</> : null}
           <small>{formatDate(r.created_at)}</small>
         </div>
       ))}
@@ -86,12 +99,19 @@ export function PlaceReviews({ placeId, onStats }: { placeId: string; onStats: (
       )}
       {data.user && result && (!mine || editing) && (
         <form onSubmit={submit} noValidate style={{ display: "grid", gap: 10 }}>
-          <label>امتیاز{" "}
-            <select value={rating} onChange={(e) => setRating(Number(e.target.value))}>
-              <option value={0}>انتخاب کن</option>
-              {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{"★".repeat(n)} ({fa(n)})</option>)}
-            </select>
-          </label>
+          <fieldset className={s.picker}>
+            <legend>امتیاز شما</legend>
+            <div className={s.row}>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <label key={n} className={n <= rating ? s.on : undefined} title={LABELS[n]}>
+                  <input type="radio" name="rating" value={n} checked={rating === n} onChange={() => setRating(n)} />
+                  <span className={s.sr}>{fa(n)} ستاره، {LABELS[n]}</span>
+                  <Star />
+                </label>
+              ))}
+              <span className={s.caption}>{rating ? LABELS[rating] : "روی ستاره‌ها بزن"}</span>
+            </div>
+          </fieldset>
           <textarea aria-label="متن نظر" rows={4} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} placeholder="تجربه‌ات از این مکان…" />
           <div>
             <button className="button" disabled={busy}>{busy ? "در حال ثبت…" : mine ? "ذخیره تغییرات" : "ثبت نظر"}</button>{" "}

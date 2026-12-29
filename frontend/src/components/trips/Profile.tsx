@@ -1,5 +1,9 @@
 "use client";
 
+import { getSaved } from "@/lib/saves-api";
+import { useApiResource } from "@/lib/use-api-resource";
+import { mapApiPlace } from "@/lib/places-api";
+import { mapPlan } from "@/lib/plans-api";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -316,25 +320,10 @@ export function Profile() {
   };
 
   // ذخیره‌ها
-  const savedPlaces = places.filter((p) =>
-    data.saved.includes(`place:${p.id}`),
-  );
-
-  const savedPlans = [
-    ...plans,
-    ...publicPlans(data.published),
-    ...data.custom,
-  ].filter(
-    (p, i, list) =>
-      data.saved.includes(`plan:${p.id}`) &&
-      list.findIndex((x) => x.id === p.id) === i,
-  );
-
-  const savedStories = [...data.published, ...stories].filter(
-    (story, i, list) =>
-      data.saved.includes(`story:${story.id}`) &&
-      list.findIndex((x) => x.id === story.id) === i,
-  );
+  const bookmarks = useApiResource(data.user ? `saved:${data.user.id}:${data.saved.join()}` : null, getSaved);
+  const savedPlaces = (bookmarks.data?.places || []).map(mapApiPlace);
+  const savedPlans = (bookmarks.data?.plans || []).map(mapPlan);
+  const savedStories = bookmarks.data?.travelogues || [];
 
   const activePlan = data.active?.plan ? [data.active.plan] : [];
   const matchingActivePlan = activeExecution

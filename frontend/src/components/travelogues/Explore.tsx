@@ -9,6 +9,7 @@ import { fa, type Story, type Place } from '@/lib/data';
 import { Action, Empty, Icon, Like, Picture, PlaceCard, Save } from '@/components/ui';
 import { ApiStatus } from '@/components/ui/ApiStatus';
 import { apiRequest } from '@/lib/api-client';
+import { useStore } from '@/lib/state';
 import { getCategories, getCities, getProvinces, mapApiPlace, type ApiPlace } from '@/lib/places-api';
 import { listStories, type Pagination } from '@/lib/travelogues-api';
 import { useApiResource } from '@/lib/use-api-resource';
@@ -22,7 +23,8 @@ export function Explore() {
   const cities=useApiResource(`explore-cities:${province}`,signal=>getCities(province?Number(province):undefined,signal));
   const categories=useApiResource('explore-categories',getCategories);
   const params={search,province_id:province,city_id:city,category_id:category,sort_by:sort,page,page_size:12};
-  const result=useApiResource(`explore:${tab}:${JSON.stringify(params)}`,async signal=>{
+  const {data:store}=useStore();
+  const result=useApiResource(`explore:${store.user?.id||''}:${tab}:${JSON.stringify(params)}`,async signal=>{
     if(tab==='stories'){const r=await listStories(params,signal);return {stories:r.travelogues,places:[] as Place[],total:r.pagination.total_count,pages:r.pagination.total_pages};}
     const r=await apiRequest<{places:ApiPlace[];pagination:Pagination}>('places',{params,signal});
     return {stories:[] as Story[],places:r.places.map(mapApiPlace),total:r.pagination.total_count,pages:r.pagination.total_pages};

@@ -5,12 +5,14 @@ import { useState, type ReactNode } from 'react';
 import { brand, fa, type Story, type Plan, places } from '@/lib/data';
 import { toggle, uid, useStore } from '@/lib/state';
 import {likeStory} from '@/lib/travelogues-api';
+import {useSaved} from '@/lib/use-saved';
 import {Icon} from './Primitives';
 import {Star} from 'lucide-react';
 import styles from './Social.module.css';
 // Until the interaction API is connected, controls must not claim any successful writes.
 export function Save({id}:{id:string}) {
- const {notice}=useStore();return <button type="button" className="icon-button save" aria-label="ذخیره‌کردن" title="سرویس ذخیره هنوز متصل نیست" onClick={()=>notice('سرویس ذخیره هنوز به سرور متصل نشده است.')}><Icon name="bookmark"/></button>;
+ const {saved,busy,toggle}=useSaved(id);
+ return <button type="button" className="icon-button save" aria-pressed={saved} aria-label={saved?'حذف از ذخیره‌ها':'ذخیره‌کردن'} title={saved?'ذخیره شده':'ذخیره‌کردن'} disabled={busy} onClick={toggle}><Icon name="bookmark"/></button>;
 }
 export function Like({story}:{story:Story}){
  const {notice,data}=useStore();const [state,set]=useState({likes:story.likes,liked:!!story.liked});const [busy,setBusy]=useState(false);

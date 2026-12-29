@@ -3,3 +3,5 @@
 @theme {
   --font-sans: "Vazirmatn Variable", system-ui, sans-serif;
 }
+.icon-button.save[aria-pressed="true"]{background:#3c3e4a;color:#f3f1ec}
+.icon-button.save[aria-pressed="true"] svg{fill:currentColor}
