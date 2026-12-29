@@ -927,3 +927,67 @@
     width: 100%;
   }
 }
+
+
+.activeExecutionWrap {
+  display: grid;
+  gap: 14px;
+}
+.activeExecutionCard {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--profile-linen);
+  border-radius: 16px;
+  background: var(--profile-paper);
+}
+.activeExecutionCard h3 {
+  margin: 12px 0 6px;
+  font-size: 1.05rem;
+}
+.activeExecutionCard p {
+  margin: 0;
+  color: #777782;
+  font-size: 0.86rem;
+}
+.activeExecutionStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #55745a;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.activeExecutionActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.cancelExecutionButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 10px 15px;
+  border: 1px solid #d9b8b4;
+  border-radius: 11px;
+  color: #9b4540;
+  background: #fff;
+  font-size: 0.86rem;
+  font-weight: 700;
+  transition: background 160ms ease, opacity 160ms ease;
+}
+.cancelExecutionButton:hover:not(:disabled) {
+  background: #fff3f1;
+}
+.cancelExecutionButton:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+.cancelExecutionHint {
+  margin: 0;
+  color: #777782;
+  font-size: 0.8rem;
+  line-height: 1.8;
+}

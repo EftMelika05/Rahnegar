@@ -10,16 +10,39 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = 'django-insecure-5fxhc*#_ju&tf1q3o0zp49%hm%d4o8*wnjsxykxuk72q84gztn'
+SESSION_EXPIRE_AT_BROWSER_CLOSE = False
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = [
+    "localhost",
+    "127.0.0.1",
+]
+CSRF_TRUSTED_ORIGINS = [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+]
+# Session cookie
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SECURE = False
+
+# CSRF cookie
+CSRF_COOKIE_HTTPONLY = False
+CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SECURE = False
+
+# Keep the session available after browser restart.
+SESSION_EXPIRE_AT_BROWSER_CLOSE = False
+SESSION_COOKIE_AGE = 60 * 60 * 24 * 14
 
 
 # Application definition
 
 INSTALLED_APPS = [
+    'apps.executions.apps.ExecutionsConfig',
+    'apps.plans.apps.PlansConfig',
     'apps.accounts.apps.AccountsConfig',
     'django.contrib.admin',
     'django.contrib.auth',
@@ -27,7 +50,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    'places',
+    'apps.places.apps.PlacesConfig',
 ]
 
 MIDDLEWARE = [
@@ -62,6 +85,10 @@ WSGI_APPLICATION = 'config.wsgi.application'
 
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
+
+from dotenv import load_dotenv
+import os
+load_dotenv(BASE_DIR / ".env")
 
 DATABASES = {
     'default': {
@@ -110,3 +137,6 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.0/howto/static-files/
 
 STATIC_URL = 'static/'
+
+MEDIA_URL="/media/"
+MEDIA_ROOT=BASE_DIR / "media"

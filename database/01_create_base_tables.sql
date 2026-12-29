@@ -29,8 +29,9 @@ CREATE TABLE cities (
 CREATE TABLE users (
     user_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     username VARCHAR(50) NOT NULL,
-    full_name VARCHAR(150) NOT NULL,
-    email VARCHAR(254) NOT NULL,
+    first_name VARCHAR(75) NOT NULL,
+    last_name VARCHAR(75) NOT NULL,
+    email VARCHAR(254),
     mobile VARCHAR(20),
     password_hash VARCHAR(255) NOT NULL,
     biography TEXT,
@@ -40,7 +41,14 @@ CREATE TABLE users (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT chk_users_username_length
-        CHECK (char_length(trim(username)) >= 3)
+        CHECK (char_length(trim(username)) >= 3),
+
+    CONSTRAINT chk_users_exactly_one_contact
+        CHECK (
+            (email IS NOT NULL AND mobile IS NULL)
+            OR
+            (email IS NULL AND mobile IS NOT NULL)
+        )
 );
 
 CREATE TABLE place_categories (

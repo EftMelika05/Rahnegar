@@ -9,7 +9,11 @@ import {
   Trophy,
 } from "lucide-react";
 import styles from "./Home.module.css";
-import { places, plans, stories, fa } from "@/lib/data";
+import { fa } from "@/lib/data";
+import {getPlaces} from "@/lib/places-api";
+import {getPublicPlans} from "@/lib/plans-api";
+import {useApiResource} from "@/lib/use-api-resource";
+import {ApiStatus} from "@/components/ui/ApiStatus";
 import {
   Action,
   Icon,
@@ -20,6 +24,9 @@ import {
   StoryCard,
 } from "@/components/ui";
 export function Home() {
+  const placeResource=useApiResource("home-places",signal=>getPlaces({},signal));
+  const planResource=useApiResource("home-plans",signal=>getPublicPlans({},signal));
+  const places=placeResource.data||[],plans=planResource.data?.plans||[];
   return (
     <>
       <section
@@ -118,6 +125,7 @@ export function Home() {
           </div>
         </section>
         <Section title="مقصدهایی برای کشف" href="/places">
+          <ApiStatus loading={placeResource.loading} error={placeResource.error} empty={placeResource.data?.length===0?"هنوز مکانی در دیتابیس ثبت نشده است.":""} retry={placeResource.retry}/>
           <div className="destination-mosaic">
             {places.slice(0, 4).map((p) => (
               <Link className="mosaic-tile" key={p.id} href={"/places/" + p.id}>
@@ -157,8 +165,8 @@ export function Home() {
           <div className="planning-image">
             <Picture image="forest" />
             <div className="mini-itinerary">
-              <span className="eyebrow">نمونه برنامه · گیلان</span>
-              {["طلوع در ییلاق", "پیاده‌روی در جنگل", "استراحت در کلبه"].map(
+              <span className="eyebrow">مراحل ساخت برنامه</span>
+              {["انتخاب مقصد", "تعیین علاقه‌ها", "دریافت برنامه از همسفر"].map(
                 (x, i) => (
                   <div key={x}>
                     <span className="step-icon">{fa(i + 1)}</span>
@@ -170,18 +178,15 @@ export function Home() {
           </div>
         </aside>
         <Section title="پلن‌کارت‌های منتخب" href="/plans">
+          <ApiStatus loading={planResource.loading} error={planResource.error} empty={planResource.data?.plans.length===0?"هنوز پلن عمومی ثبت نشده است.":""} retry={planResource.retry}/>
           <div className="grid">
-            {plans.map((p) => (
+            {plans.slice(0,4).map((p) => (
               <PlanCard key={p.id} plan={p} />
             ))}
           </div>
         </Section>
         <Section title="روایت‌هایی از دل سفر" href="/explore">
-          <div className="grid">
-            {stories.map((s) => (
-              <StoryCard key={s.id} story={s} />
-            ))}
-          </div>
+          <ApiStatus empty="سرویس سفرنامه‌ها هنوز به بک‌اند متصل نشده است."/>
         </Section>
         <p style={{fontSize:".75rem",marginBlock:"1rem"}}><a href="/image-credits.txt" target="_blank" rel="noreferrer">منابع و مجوز تصاویر</a></p>
       </div>
