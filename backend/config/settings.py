@@ -1,15 +1,19 @@
 
 from pathlib import Path
+import os
+
+from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / ".env")
 
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-5fxhc*#_ju&tf1q3o0zp49%hm%d4o8*wnjsxykxuk72q84gztn'
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY') or 'django-insecure-5fxhc*#_ju&tf1q3o0zp49%hm%d4o8*wnjsxykxuk72q84gztn'
 SESSION_EXPIRE_AT_BROWSER_CLOSE = False
 
 # SECURITY WARNING: don't run with debug turned on in production!
@@ -86,18 +90,14 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
-from dotenv import load_dotenv
-import os
-load_dotenv(BASE_DIR / ".env")
-
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        "NAME": os.getenv("DB_NAME"),
-        "USER": os.getenv("DB_USER"),
-        "PASSWORD": os.getenv("DB_PASSWORD"),
-        "HOST": os.getenv("DB_HOST"),
-        "PORT": os.getenv("DB_PORT"),
+        'NAME': os.environ.get('DB_NAME', 'rahnegar_db'),
+        'USER': os.environ.get('DB_USER', 'postgres'),
+        'PASSWORD': os.environ.get('DB_PASSWORD', '12345678'),
+        'HOST': os.environ.get('DB_HOST', 'localhost'),
+        'PORT': os.environ.get('DB_PORT', '5432'),
     }
 }
 
@@ -140,3 +140,6 @@ STATIC_URL = 'static/'
 
 MEDIA_URL="/media/"
 MEDIA_ROOT=BASE_DIR / "media"
+
+# Travelogue photos are sent as data URLs inside the JSON body.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 9 * 1024 * 1024

@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo } from 'react';
-import { stories as sampleStories, fa, type Story } from '@/lib/data';
+import { listStories } from '@/lib/travelogues-api';
+import { useApiResource } from '@/lib/use-api-resource';
+import { fa, type Story } from '@/lib/data';
 import { publicPlans } from '@/lib/planner';
 import { useStore } from '@/lib/state';
 import { Empty, PlanCard, StoryCard } from '@/components/ui';
@@ -15,14 +16,9 @@ export function PublicProfile({ name }: { name: string }) {
     ? data.user
     : null;
 
-  const authoredStories = useMemo(() => {
-    const combined = [...data.published, ...sampleStories];
-    return combined.filter((story, index, list) =>
-      (story.author === normalizedName || story.author === profileUser?.name) &&
-      story.status !== 'draft' &&
-      list.findIndex(item => item.id === story.id) === index
-    );
-  }, [data.published, normalizedName, profileUser?.name]);
+  const username = decodeURIComponent(normalizedName);
+  const resource = useApiResource(`author:${username}`, (signal) => listStories({ author: username, page_size: 30 }, signal));
+  const authoredStories: Story[] = resource.data?.travelogues || [];
 
   const authoredPlans = publicPlans(authoredStories);
 

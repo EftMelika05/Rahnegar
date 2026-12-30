@@ -1,3 +1,6 @@
+-- 06_travelogues.sql : سفرنامه‌ها
+SET client_encoding = 'UTF8';
+
 -- Travelogues can be drafts created from a completed trip or independently.
 
 CREATE TABLE travelogues (
@@ -54,7 +57,11 @@ CREATE TABLE travelogues (
         CHECK (status <> 'published' OR published_at IS NOT NULL),
 
     CONSTRAINT chk_travelogues_city_province_pair
-        CHECK (city_id IS NULL OR province_id IS NOT NULL)
+        CHECK (city_id IS NULL OR province_id IS NOT NULL),
+    start_date DATE,
+    end_date DATE,
+    CONSTRAINT chk_travelogues_trip_dates
+        CHECK (end_date IS NULL OR start_date IS NULL OR end_date >= start_date)
 );
 
 CREATE TABLE travelogue_entries (
@@ -78,7 +85,8 @@ CREATE TABLE travelogue_entries (
         CHECK (sort_order >= 0),
 
     CONSTRAINT uq_travelogue_entries_order
-        UNIQUE (travelogue_id, day_number, sort_order)
+        UNIQUE (travelogue_id, day_number, sort_order),
+    place_id BIGINT REFERENCES places(place_id) ON DELETE SET NULL
 );
 
 CREATE TABLE travelogue_photos (

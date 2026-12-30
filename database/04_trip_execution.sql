@@ -1,3 +1,6 @@
+-- 04_trip_execution.sql : اجرای سفر
+SET client_encoding = 'UTF8';
+
 -- A real trip execution is separate from its reusable plan template.
 -- Execution items keep snapshots so later plan edits do not rewrite trip history.
 

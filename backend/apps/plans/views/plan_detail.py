@@ -113,19 +113,19 @@ def get_plan_detail(request, plan_id):
             SELECT
                 dp.daily_plan_id,
                 dp.day_number,
-                tc.title
+                tc.name
 
             FROM daily_plans dp
 
             LEFT JOIN daily_plan_theme_categories dpt
                 ON dpt.daily_plan_id = dp.daily_plan_id
 
-            LEFT JOIN theme_categories tc
-                ON tc.theme_id = dpt.theme_id
+            LEFT JOIN place_categories tc
+                ON tc.category_id = dpt.category_id
 
             WHERE dp.plan_card_id = %s
 
-            ORDER BY dp.day_number, tc.title
+            ORDER BY dp.day_number, tc.name
             """,
             [plan_id]
         )

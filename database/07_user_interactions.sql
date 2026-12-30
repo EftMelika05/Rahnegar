@@ -1,3 +1,6 @@
+-- 07_user_interactions.sql : ذخیره‌ها، دنبال‌کردن، دیدگاه‌ها و لوازم سفر
+SET client_encoding = 'UTF8';
+
 -- Likes, saves, follows, comments and password reset requests.
 
 CREATE TABLE travelogue_likes (

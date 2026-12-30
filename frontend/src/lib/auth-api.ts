@@ -96,3 +96,8 @@ export async function logoutCurrentUser(): Promise<void> {
     throw new Error(result?.message || "خروج از حساب ناموفق بود.");
   }
 }
+/** Any state-changing request: fetches the CSRF token, then sends it. */
+export async function csrfRequest<T>(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
+  const { csrfToken } = await apiRequest<{ csrfToken: string }>("accounts/csrf");
+  return apiRequest<T>(path, { method, headers: { "X-CSRFToken": csrfToken }, body });
+}

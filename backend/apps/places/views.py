@@ -1,6 +1,8 @@
 from django.db import connection
 from django.http import JsonResponse
 
+from .reviews import review_rows
+
 
 ALLOWED_BUDGET_LEVELS = {"economical", "normal", "luxury"}
 
@@ -126,7 +128,7 @@ def get_places(request):
             status=400,
         )
 
-    if sort_by not in ("newest", "rating"):
+    if sort_by not in ("newest", "rating", "reviews", "name"):
         return JsonResponse(
             {"error": "مرتب‌سازی انتخاب‌شده معتبر نیست."},
             status=400,
@@ -214,14 +216,41 @@ def get_places(request):
     if conditions:
         query += " WHERE " + " AND ".join(conditions)
 
-    if sort_by == "rating":
-        query += " ORDER BY average_rating DESC NULLS LAST, p.place_id DESC"
-    else:
-        query += " ORDER BY p.place_id DESC"
+    orders = {
+        "newest": "p.place_id DESC",
+        "rating": "average_rating DESC NULLS LAST, review_count DESC, p.place_id DESC",
+        "reviews": "review_count DESC, average_rating DESC NULLS LAST, p.place_id DESC",
+        "name": "p.name, p.place_id",
+    }
+    query += " ORDER BY " + orders[sort_by]
 
-    query += " LIMIT 100;"
+    # Without page_size the previous behaviour (first 100 rows) is kept.
+    page = parse_optional_id(request, "page")
+    if isinstance(page, JsonResponse):
+        return page
+    page_size = parse_optional_id(request, "page_size")
+    if isinstance(page_size, JsonResponse):
+        return page_size
+    page, page_size = min(page or 1, 100000), min(page_size or 100, 100)
 
-    return JsonResponse({"places": fetch_all(query, params)})
+    count_query = """
+        SELECT COUNT(*) AS total
+        FROM places p
+        JOIN cities c ON c.city_id = p.city_id
+        JOIN provinces pr ON pr.province_id = c.province_id
+        JOIN place_categories pc ON pc.category_id = p.category_id
+    """
+    if conditions:
+        count_query += " WHERE " + " AND ".join(conditions)
+    total = fetch_one(count_query, params)["total"]
+
+    query += " LIMIT %s OFFSET %s;"
+    places = fetch_all(query, [*params, page_size, (page - 1) * page_size])
+
+    return JsonResponse({"places": places, "pagination": {
+        "page": page, "page_size": page_size, "total_count": total,
+        "total_pages": (total + page_size - 1) // page_size,
+    }})
 
 
 def get_place_detail(request, place_id):
@@ -291,37 +320,18 @@ def get_place_detail(request, place_id):
 
     place["themes"] = fetch_all(
         """
-        SELECT tc.theme_id, tc.title
+        SELECT t.theme_id, t.title
         FROM place_theme_categories pt
-        JOIN theme_categories tc ON tc.theme_id = pt.theme_id
+        JOIN theme_categories t ON t.theme_id = pt.theme_id
         WHERE pt.place_id = %s
-        ORDER BY tc.title;
+        ORDER BY t.title;
         """,
         [place_id],
     )
 
-    place["reviews"] = fetch_all(
-        """
-        SELECT
-            r.review_id,
-            r.rating,
-            r.review_text,
-            r.created_at,
-            u.user_id,
-            COALESCE(u.username, '') AS username,
-            COALESCE(
-              NULLIF(TRIM(CONCAT_WS(' ', u.first_name, u.last_name)), ''),
-              NULLIF(u.username, ''),
-                'کاربر ره‌نگار'
-            ) AS full_name,
-            u.profile_image_url
-        FROM reviews r
-        LEFT JOIN users u ON u.user_id = r.user_id
-        WHERE r.place_id = %s
-        ORDER BY r.created_at DESC, r.review_id DESC;
-        """,
-        [place_id],
-    )
+    # Latest page only; the rest is served by places/<id>/reviews/.
+    with connection.cursor() as cursor:
+        place["reviews"] = review_rows(cursor, "r.place_id = %s", [place_id], request.session.get("user_id"))
 
     return JsonResponse({"place": place})
 

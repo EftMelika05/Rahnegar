@@ -101,7 +101,7 @@ def get_route_matrix(origin, destinations):
 
     origin_coord = _coordinates(origin) if origin else None
     destination_coords = [_coordinates(place) for place in destinations]
-    key_material = f"{origin_coord}|" + "|".join(destination_coords)
+    key_material = f"{origin_coord}|" + "|".join(str(c) for c in destination_coords)
     cache_key = "rahnegar:route-matrix:" + hashlib.sha256(key_material.encode("utf-8")).hexdigest()
     cached = cache.get(cache_key)
     if cached:

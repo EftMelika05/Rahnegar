@@ -5,6 +5,9 @@ from decimal import Decimal, InvalidOperation
 
 from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
+import logging
+
+from django.conf import settings
 from django.db import connection, transaction, IntegrityError
 from .plan_validation import validate_daily_schedule
 from .plan_validation import validate_plan_places
@@ -16,6 +19,8 @@ BUDGET_MAP = {
     "معمولی": "normal",
     "لوکس": "luxury",
 }
+
+logger = logging.getLogger(__name__)
 
 
 def parse_time(value):
@@ -311,6 +316,11 @@ def update_plan(request, plan_id):
                         "message": "برنامه پیدا نشد یا اجازه ویرایش آن را ندارید."
                     }, status=404)
 
+                # ویرایش، فعالیت‌ها را از نو می‌سازد و پیوند خاطرات سفرهای اجراشده قطع می‌شود.
+                cursor.execute("SELECT 1 FROM plan_executions WHERE plan_card_id = %s LIMIT 1", [plan_id])
+                if cursor.fetchone():
+                    return JsonResponse({"success": False, "message": "این برنامه قبلاً اجرا شده است. برای حفظ سوابق سفر، یک برنامه جدید بسازید."}, status=409)
+
                 province_id = plan_row[0]
                 if plan_row[2] != fixed_days:
                     return JsonResponse({"success": False, "message": "مدت برنامه تغییر کرده است؛ صفحه را تازه‌سازی کنید."}, status=409)
@@ -356,12 +366,12 @@ def update_plan(request, plan_id):
                 theme_ids_by_day = {day: [] for day in range(1, days + 1)}
                 cursor.execute(
                     """
-                    SELECT dp.day_number, dptc.theme_id
+                    SELECT dp.day_number, dptc.category_id
                     FROM daily_plans dp
                     LEFT JOIN daily_plan_theme_categories dptc
                         ON dptc.daily_plan_id = dp.daily_plan_id
                     WHERE dp.plan_card_id = %s
-                    ORDER BY dp.day_number, dptc.theme_id
+                    ORDER BY dp.day_number, dptc.category_id
                     """,
                     [plan_id],
                 )
@@ -458,7 +468,7 @@ def update_plan(request, plan_id):
                             """
                             INSERT INTO daily_plan_theme_categories (
                                 daily_plan_id,
-                                theme_id
+                                category_id
                             )
                             VALUES (%s, %s)
                             """,
@@ -508,13 +518,17 @@ def update_plan(request, plan_id):
             "plan_card_id": plan_id,
         })
 
-    except IntegrityError:
+    except IntegrityError as error:
+        logger.exception("Plan was rejected by the database")
+        diag = getattr(error.__cause__, "diag", None)
+        detail = (getattr(diag, "message_primary", "") or str(error)) if settings.DEBUG else ""
         return JsonResponse({
             "success": False,
-            "message": "اطلاعات برنامه با محدودیت‌های دیتابیس مطابقت ندارد."
+            "message": "اطلاعات برنامه با محدودیت‌های دیتابیس مطابقت ندارد." + (f" ({detail})" if detail else "")
         }, status=400)
 
     except Exception:
+        logger.exception("Saving the plan failed")
         return JsonResponse({
             "success": False,
             "message": "هنگام ویرایش برنامه خطایی رخ داد."

@@ -1,3 +1,6 @@
+-- 02_places.sql : مکان‌ها، تصاویر، امکانات، تم‌ها، نظرها
+SET client_encoding = 'UTF8';
+
 -- Places, their images, facilities, themes and user reviews.
 
 CREATE TABLE places (
@@ -113,5 +116,6 @@ CREATE TABLE reviews (
         ON DELETE CASCADE,
 
     CONSTRAINT chk_reviews_rating
-        CHECK (rating BETWEEN 1 AND 5 OR rating IS NULL)
+        CHECK (rating BETWEEN 1 AND 5 OR rating IS NULL),
+    CONSTRAINT uq_reviews_user_place UNIQUE (user_id, place_id)
 );

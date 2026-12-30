@@ -1,5 +1,9 @@
 "use client";
 
+import { getSaved } from "@/lib/saves-api";
+import { useApiResource } from "@/lib/use-api-resource";
+import { mapApiPlace } from "@/lib/places-api";
+import { mapPlan } from "@/lib/plans-api";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -24,6 +28,7 @@ import {
   Ban,
 } from "lucide-react";
 
+import { deleteStory } from "@/lib/travelogues-api";
 import { fa, places, plans, stories, type Plan, type Story } from "@/lib/data";
 
 import { useStore, type Trip } from "@/lib/state";
@@ -315,25 +320,10 @@ export function Profile() {
   };
 
   // ذخیره‌ها
-  const savedPlaces = places.filter((p) =>
-    data.saved.includes(`place:${p.id}`),
-  );
-
-  const savedPlans = [
-    ...plans,
-    ...publicPlans(data.published),
-    ...data.custom,
-  ].filter(
-    (p, i, list) =>
-      data.saved.includes(`plan:${p.id}`) &&
-      list.findIndex((x) => x.id === p.id) === i,
-  );
-
-  const savedStories = [...data.published, ...stories].filter(
-    (story, i, list) =>
-      data.saved.includes(`story:${story.id}`) &&
-      list.findIndex((x) => x.id === story.id) === i,
-  );
+  const bookmarks = useApiResource(data.user ? `saved:${data.user.id}:${data.saved.join()}` : null, getSaved);
+  const savedPlaces = (bookmarks.data?.places || []).map(mapApiPlace);
+  const savedPlans = (bookmarks.data?.plans || []).map(mapPlan);
+  const savedStories = bookmarks.data?.travelogues || [];
 
   const activePlan = data.active?.plan ? [data.active.plan] : [];
   const matchingActivePlan = activeExecution
@@ -990,6 +980,7 @@ export function Profile() {
 
           {tab === "stories" && (
             <div className={s.contentSections}>
+              <Link className="button" href="/travelogues/new">ساخت سفرنامه جدید</Link>
               <ProfileRow
                 title="سفرنامه‌های منتشرشده"
                 icon={<CheckCircle2 size={19} />}
@@ -1005,6 +996,7 @@ export function Profile() {
                   <div className={s.journalEmpty}>
                     <NotebookPen size={32} />
                     <h3>هنوز روایتی منتشر نکرده‌ای</h3>
+                    <Link href="/travelogues/new">نوشتن سفرنامه تازه</Link>
                     <p>پیش‌نویس‌های ذخیره‌شده‌ات را از بخش پایین منتشر کن.</p>
 
                     <Link href="/explore">
@@ -1028,10 +1020,14 @@ export function Profile() {
                         draft
                         onDelete={() => {
                           if (window.confirm("این پیش‌نویس حذف شود؟")) {
-                            update((d) => ({
-                              ...d,
-                              drafts: d.drafts.filter((x) => x.id !== story.id),
-                            }));
+                            deleteStory(story.id)
+                              .then(() =>
+                                acceptServerData((d) => ({
+                                  ...d,
+                                  drafts: d.drafts.filter((x) => x.id !== story.id),
+                                })),
+                              )
+                              .catch(() => notice("حذف پیش‌نویس ناموفق بود."));
                           }
                         }}
                       />
@@ -1109,7 +1105,7 @@ function JournalCard({
   draft?: boolean;
   onDelete?: () => void;
 }) {
-  const photo = story.image?.startsWith("data:")
+  const photo = /^(data:|https?:)/.test(story.image || "")
     ? story.image
     : story.photos?.[0] || story.journal?.find((j) => j.photo)?.photo;
 

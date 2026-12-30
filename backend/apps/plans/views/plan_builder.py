@@ -36,7 +36,9 @@ def _budget_score(place, budget_level):
 def _theme_score(place, selected_themes):
     if not selected_themes or "ترکیبی" in selected_themes:
         return 70
-    return 100 if set(place.get("themes") or []) & set(selected_themes) else 0
+    # تم‌های فرم همان دسته‌بندی مکان‌ها هستند؛ تم‌های اختصاصی مکان هم لحاظ می‌شوند.
+    tags = set(place.get("themes") or []) | {place.get("kind")}
+    return 100 if tags & set(selected_themes) else 0
 
 
 def _distance_score_route(route):
@@ -178,7 +180,7 @@ def _assign_wanted(wanted_places, days):
     return assigned, full_days, unassigned
 
 
-def _choose_next(candidates, selected_themes, budget_level, near=None):
+def _choose_next(candidates, selected_themes, budget_level, near=None, available=None):
     if not candidates:
         return None, None
     route_map = get_route_matrix(near, candidates) if near else {}
@@ -186,7 +188,13 @@ def _choose_next(candidates, selected_themes, budget_level, near=None):
     for place in candidates:
         route = route_map.get(place["id"], {"duration_minutes": 0, "distance_km": None, "source": "none"})
         score = _weighted_score(place, selected_themes, budget_level, route)
+        # مکانی که با رفت‌وآمد در زمان باقی‌مانده جا نمی‌شود کنار می‌رود تا بازه خالی نماند.
+        duration = _duration_for_place(place)
+        if available is not None and (duration > 300 or route.get("duration_minutes", 0) + duration > available):
+            continue
         ranked.append((score, place, route))
+    if not ranked:
+        return None, None
     ranked.sort(key=lambda item: (-item[0], item[1]["id"]))
     _, place, route = ranked[0]
     return place, route
@@ -271,7 +279,7 @@ def _schedule_day(day_number, selected_themes, mandatory, candidates, pool, budg
                     next_place = pending[0]
                     route = {"duration_minutes": 0, "distance_km": None, "source": "none"}
             else:
-                next_place, route = _choose_next(candidates, selected_themes, budget_level, morning_last)
+                next_place, route = _choose_next(candidates, selected_themes, budget_level, morning_last, morning_end - morning_cursor)
             if next_place is None:
                 break
             duration = _duration_for_place(next_place)
@@ -317,7 +325,7 @@ def _schedule_day(day_number, selected_themes, mandatory, candidates, pool, budg
                     next_place = pending_afternoon[0]
                     route = {"duration_minutes": 0, "distance_km": None, "source": "none"}
             else:
-                next_place, route = _choose_next(candidates, selected_themes, budget_level, afternoon_last)
+                next_place, route = _choose_next(candidates, selected_themes, budget_level, afternoon_last, afternoon_end - afternoon_cursor)
             if next_place is None:
                 break
             duration = _duration_for_place(next_place)

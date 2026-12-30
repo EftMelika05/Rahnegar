@@ -135,3 +135,14 @@
   .danger{padding:16px}
 }
 @media (prefers-reduced-motion:reduce){.tileTools,.cover{transition:none}}
+
+/* ───── کارت خاطره ───── */
+.journalCard{display:grid;grid-template-columns:minmax(260px,0.9fr) minmax(0,1.1fr);gap:20px;align-items:stretch;min-width:0;padding:14px;border:1px solid #e4dfd5;border-radius:18px;background:#f7f5ef;box-sizing:border-box}
+.journalCard>*{min-width:0;max-width:100%}
+.journalCard .dayThumb{width:100%;min-height:250px;border-radius:14px}
+.journalLabel{font-size:0.76rem;font-weight:750;color:#77736b}
+.journalTitleInput,.journalTextInput{width:100%;min-width:0;box-sizing:border-box;border:1px solid #ded8cd;border-radius:11px;background:#fffefa;color:#353746;padding:10px 12px;font:inherit}
+.journalTitleInput{min-height:42px;font-size:0.9rem;font-weight:700}
+.journalTextInput{display:block;min-height:112px;resize:vertical;font-size:0.84rem;line-height:2}
+.journalTitleInput:focus,.journalTextInput:focus{outline:none;border-color:#9fa3ad;box-shadow:0 0 0 3px rgba(159,163,173,0.2)}
+@media (max-width:700px){.journalCard{grid-template-columns:minmax(0,1fr)}.journalCard .dayThumb{min-height:0;aspect-ratio:16/9}}

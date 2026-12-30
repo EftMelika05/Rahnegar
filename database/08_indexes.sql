@@ -1,3 +1,5 @@
+-- 08_indexes.sql : ایندکس‌ها
+SET client_encoding = 'UTF8';
 
 -- Indexes for common filters, joins, account lookups and timelines.
 
@@ -66,8 +68,8 @@ CREATE INDEX idx_daily_activities_daily_plan_order
     ON daily_activities (daily_plan_id, sort_order);
 
 CREATE INDEX idx_daily_activities_place_id ON daily_activities (place_id);
-CREATE INDEX idx_daily_plan_themes_theme_id
-    ON daily_plan_theme_categories (theme_id);
+CREATE INDEX idx_daily_plan_themes_category
+    ON daily_plan_theme_categories (category_id);
 
 CREATE INDEX idx_plan_card_places_place_id
     ON plan_card_places (place_id);
@@ -154,3 +156,7 @@ CREATE INDEX idx_user_follows_followed
 
 CREATE INDEX idx_password_reset_tokens_user_expiry
     ON password_reset_tokens (user_id, expires_at);
+
+CREATE INDEX idx_travelogue_entries_place ON travelogue_entries (place_id);
+CREATE INDEX idx_travelogues_published
+    ON travelogues (published_at DESC, travelogue_id DESC) WHERE status = 'published';

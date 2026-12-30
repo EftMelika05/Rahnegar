@@ -1,3 +1,6 @@
+-- 01_base_tables.sql : کاربران، استان، شهر، دسته‌بندی، امکانات
+SET client_encoding = 'UTF8';
+
 -- Core reference tables, geography and user accounts.
 
 CREATE TABLE provinces (

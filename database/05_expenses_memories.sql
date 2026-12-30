@@ -1,3 +1,6 @@
+-- 05_expenses_memories.sql : هزینه‌ها و خاطرات
+SET client_encoding = 'UTF8';
+
 -- Expenses belong to a trip day; linking one to a specific activity is optional.
 
 CREATE TABLE expenses (

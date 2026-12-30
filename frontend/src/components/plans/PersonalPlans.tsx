@@ -1,4 +1,7 @@
 "use client";
+import { mapPlan } from "@/lib/plans-api";
+import { useApiResource } from "@/lib/use-api-resource";
+import { getSaved, setSaved } from "@/lib/saves-api";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -264,11 +267,8 @@ export function PersonalPlans() {
     };
   }, [ready, data.user?.id]);
 
-  const saved = [
-    ...plans,
-    ...publicPlans(data.published),
-    ...data.custom,
-  ].filter((p) => data.saved.includes("plan:" + p.id));
+  const bookmarks = useApiResource(data.user ? `saved-plans:${data.user.id}:${data.saved.join()}` : null, getSaved);
+  const saved: Plan[] = (bookmarks.data?.plans || []).map(mapPlan);
   const own = data.custom;
   const activePlan = activeExecution
     ? [...own, ...saved].find(
@@ -501,10 +501,14 @@ export function PersonalPlans() {
                     aria-label={bookmarked ? "حذف از ذخیره‌ها" : "ذخیره پلن"}
                     aria-pressed={bookmarked}
                     onClick={() =>
-                      update((d) => ({
-                        ...d,
-                        saved: toggle(d.saved, "plan:" + p.id),
-                      }))
+                      setSaved("plan:" + p.id, !bookmarked)
+                        .then(() =>
+                          acceptServerData((d) => ({
+                            ...d,
+                            saved: bookmarked ? d.saved.filter((x) => x !== "plan:" + p.id) : [...d.saved, "plan:" + p.id],
+                          })),
+                        )
+                        .catch(() => notice("ذخیره ناموفق بود."))
                     }
                   >
                     <Bookmark

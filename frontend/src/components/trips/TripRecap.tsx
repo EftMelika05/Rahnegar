@@ -1,4 +1,5 @@
 "use client";
+import { createStoryFromTrip } from "@/lib/travelogues-api";
 import { digits } from "@/lib/jalali";
 import { useEffect, useState } from "react";
 import {
@@ -501,7 +502,21 @@ export function TripRecap({ runId }: { runId: string }) {
             <ArrowLeft size={16} />
           </Action>
         )}
-        {t.finished && !story && <p>برای این سفر پیش‌نویسی موجود نیست.</p>}
+        {t.finished && !story && (
+          <button
+            type="button"
+            className="button"
+            onClick={() =>
+              createStoryFromTrip(t.id)
+                .then((draft) => {
+                  window.location.assign("/travelogues/edit?id=" + encodeURIComponent(draft.id));
+                })
+                .catch((e) => notice(e instanceof Error ? e.message : "ساخت سفرنامه ناموفق بود."))
+            }
+          >
+            ساخت سفرنامه از این سفر
+          </button>
+        )}
       </footer>
     </main>
   );

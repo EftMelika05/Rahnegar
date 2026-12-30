@@ -1,3 +1,6 @@
+-- 03_plans.sql : پلن‌کارت‌ها و برنامه روزانه
+SET client_encoding = 'UTF8';
+
 -- Plan cards and their day-by-day activities.
 
 CREATE TABLE plan_cards (
@@ -112,19 +115,12 @@ CREATE TABLE daily_activities (
 
 CREATE TABLE daily_plan_theme_categories (
     daily_plan_id BIGINT NOT NULL,
-    theme_id BIGINT NOT NULL,
-
-    PRIMARY KEY (daily_plan_id, theme_id),
-
-    CONSTRAINT fk_daily_plan_themes_day
-        FOREIGN KEY (daily_plan_id)
-        REFERENCES daily_plans(daily_plan_id)
-        ON DELETE CASCADE,
-
-    CONSTRAINT fk_daily_plan_themes_theme
-        FOREIGN KEY (theme_id)
-        REFERENCES theme_categories(theme_id)
-        ON DELETE RESTRICT
+    category_id BIGINT NOT NULL,
+    PRIMARY KEY (daily_plan_id, category_id),
+    CONSTRAINT fk_daily_plan_themes_day FOREIGN KEY (daily_plan_id)
+        REFERENCES daily_plans(daily_plan_id) ON DELETE CASCADE,
+    CONSTRAINT fk_daily_plan_categories_category FOREIGN KEY (category_id)
+        REFERENCES place_categories(category_id) ON DELETE CASCADE
 );
 
 -- Places explicitly selected as wanted/important in the plan builder.
@@ -149,4 +145,9 @@ CREATE TABLE plan_card_places (
 
     CONSTRAINT chk_plan_card_places_sort_order
         CHECK (sort_order >= 0)
+);
+
+CREATE TABLE category_visit_durations (
+    category_id BIGINT PRIMARY KEY REFERENCES place_categories(category_id) ON DELETE CASCADE,
+    duration_minutes INTEGER NOT NULL CHECK (duration_minutes > 0)
 );

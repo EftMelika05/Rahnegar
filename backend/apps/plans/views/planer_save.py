@@ -7,6 +7,9 @@ from decimal import Decimal, InvalidOperation
 
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
+import logging
+
+from django.conf import settings
 from django.db import connection, transaction, IntegrityError
 from .plan_validation import validate_daily_schedule
 from .plan_validation import validate_plan_places
@@ -17,6 +20,8 @@ BUDGET_MAP = {
     "معمولی": "normal",
     "لوکس": "luxury",
 }
+
+logger = logging.getLogger(__name__)
 
 
 def parse_activity_time(value):
@@ -395,9 +400,9 @@ def save_plan(request):
 
                         cursor.execute(
                             """
-                            SELECT theme_id
-                            FROM theme_categories
-                            WHERE title = %s
+                            SELECT category_id
+                            FROM place_categories
+                            WHERE name = %s
                             """,
                             [theme]
                         )
@@ -506,7 +511,7 @@ def save_plan(request):
                             """
                             INSERT INTO daily_plan_theme_categories (
                                 daily_plan_id,
-                                theme_id
+                                category_id
                             )
                             VALUES (%s, %s)
                             """,
@@ -563,13 +568,17 @@ def save_plan(request):
             "plan_card_id": plan_card_id,
         }, status=201)
 
-    except IntegrityError:
+    except IntegrityError as error:
+        logger.exception("Plan was rejected by the database")
+        diag = getattr(error.__cause__, "diag", None)
+        detail = (getattr(diag, "message_primary", "") or str(error)) if settings.DEBUG else ""
         return JsonResponse({
             "success": False,
-            "message": "ذخیره برنامه به دلیل مغایرت اطلاعات با دیتابیس انجام نشد."
+            "message": "ذخیره برنامه به دلیل مغایرت اطلاعات با دیتابیس انجام نشد." + (f" ({detail})" if detail else "")
         }, status=400)
 
     except Exception:
+        logger.exception("Saving the plan failed")
         return JsonResponse({
             "success": False,
             "message": "هنگام ذخیره برنامه خطایی رخ داد."

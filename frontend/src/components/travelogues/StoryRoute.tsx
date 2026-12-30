@@ -1,6 +1,15 @@
 'use client';
+import {Action,Empty} from '@/components/ui';
+import {ApiStatus} from '@/components/ui/ApiStatus';
+import {getStory} from '@/lib/travelogues-api';
+import {useApiResource} from '@/lib/use-api-resource';
 import {useStore} from '@/lib/state';
-import {stories} from '@/lib/data';
-import {Empty,Action} from '@/components/ui';
 import {StoryDetail} from './StoryDetail';
-export function StoryRoute({slug}:{slug:string}){const {data,ready}=useStore();const story=[...data.published,...stories].find(s=>s.id===slug&&s.status!=='draft');return story?<StoryDetail story={story}/>:<div className="wrap page"><Empty>{ready?<><p>این سفرنامه پیدا نشد یا منتشر نشده است.</p><Action href="/explore">بازگشت به اکسپلور</Action></>:'در حال بارگذاری…'}</Empty></div>}
+export function StoryRoute({slug}:{slug:string}){
+  const {data,ready}=useStore();
+  const story=useApiResource(ready?`story:${slug}:${data.user?.id||''}`:null,signal=>getStory(slug,signal));
+  if(story.data)return <StoryDetail key={story.data.id} story={story.data}/>;
+  return <div className="wrap page">{story.error
+    ?<Empty><p>این سفرنامه پیدا نشد؛ حذف شده، خصوصی است یا ارتباط با سرور برقرار نشده.</p><button className="button secondary" onClick={story.retry}>تلاش دوباره</button> <Action href="/explore">بازگشت به اکسپلور</Action></Empty>
+    :<ApiStatus loading/>}</div>;
+}

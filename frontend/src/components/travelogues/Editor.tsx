@@ -1,7 +1,10 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { fa, places, type Story } from "@/lib/data";
+import { fa, type Story } from "@/lib/data";
+import { getCities, getPlaces } from "@/lib/places-api";
+import { createStory, deleteStory, getStory, updateStory } from "@/lib/travelogues-api";
+import { apiErrorMessage, useApiResource } from "@/lib/use-api-resource";
 import { put, useStore } from "@/lib/state";
 import { Action, Empty, Heading } from "@/components/ui";
 import { Ico } from "./icons";
@@ -15,24 +18,24 @@ export function Editor() {
   const params = useSearchParams(),
     { data, ready } = useStore();
   const id = params.get("id");
-  const previous = [...data.drafts, ...data.published].find((s) => s.id === id);
-  if (!ready)
-    return (
-      <div className="wrap page">
-        <Empty>در حال بارگذاری…</Empty>
-      </div>
-    );
-  if (!previous)
-    return (
-      <div className="wrap page">
-        <Heading
-          title="سفرنامه‌های من"
-          description="پیش‌نویس سفرنامه هنگام پایان سفر ساخته می‌شود. برای انتشار یا ویرایش، به سفرنامه‌های خودت برو."
-        />
-        <Action href="/profile?tab=stories">سفرنامه‌های من</Action>
-      </div>
-    );
-  return <StoryForm key={previous.id} previous={previous} />;
+  const resource = useApiResource(ready && data.user && id ? `edit:${id}:${data.user.id}` : null, (signal) => getStory(id!, signal));
+  const blank = useMemo<Story>(
+    () => ({ id: "", title: "", city: "", author: data.user?.name || "", image: "masal", body: "", likes: 0, status: "draft" }),
+    [data.user?.name],
+  );
+  const message = (text: string) => (
+    <div className="wrap page">
+      <Empty>{text}</Empty>
+      <Action href={data.user ? "/profile?tab=stories" : "/login"}>{data.user ? "سفرنامه‌های من" : "ورود"}</Action>
+    </div>
+  );
+  if (!ready) return message("در حال بارگذاری…");
+  if (!data.user) return message("برای ساخت یا ویرایش سفرنامه وارد حساب شو.");
+  if (!id) return <StoryForm key="new" previous={blank} />;
+  if (resource.error) return message(resource.error);
+  if (!resource.data) return message("در حال دریافت سفرنامه…");
+  if (!resource.data.isOwner) return message("فقط نویسنده می‌تواند این سفرنامه را ویرایش کند.");
+  return <StoryForm key={resource.data.id} previous={resource.data} />;
 }
 
 /* ───────────── پیش‌نمایش تمام‌صفحه ───────────── */
@@ -86,28 +89,32 @@ function PreviewModal({ story, avatar, onClose }: { story: Story; avatar?: strin
 /* ───────────── فرم ویرایش ───────────── */
 function StoryForm({ previous }: { previous: Story }) {
   const router = useRouter(),
-    { data, update, notice } = useStore();
+    { data, acceptServerData, notice } = useStore();
   const [title, T] = useState(previous.title || ""),
-    [city, C] = useState(previous.city || ""),
-    [body, B] = useState(previous?.body || ""),
+    [cityId, C] = useState<number | null>(previous.cityId ?? null),
+    [startDate, setStartDate] = useState(previous.startDate || ""),
+    [endDate, setEndDate] = useState(previous.endDate || ""),
+    [body] = useState(previous?.body || ""),
     [image, P] = useState(previous?.image || "masal"),
-    [place, S] = useState(previous?.place || ""),
     [photos, setPhotos] = useState<string[]>(previous.photos || []),
     [journal, setJournal] = useState<Journal>(previous.journal || []);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [dragging, setDragging] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const cities = useApiResource("editor-cities", (signal) => getCities(undefined, signal));
+  const placeList = useApiResource("editor-places", (signal) => getPlaces({}, signal));
+  const places = placeList.data || [];
+  const city = cities.data?.find((c) => c.city_id === cityId)?.name || (cityId === previous.cityId ? previous.city : "");
 
-  const snapshot = JSON.stringify({ title, city, body, image, place, photos, journal });
+  const snapshot = JSON.stringify({ title, cityId, body, image, photos, journal, startDate, endDate });
   const [saved, setSaved] = useState(snapshot);
   const dirty = snapshot !== saved;
   const isPublished = previous.status === "published";
-  const customCover = image.startsWith("data:");
+  const customCover = image !== "masal";
   const author = previous.author || data.user?.name || "مسافر ره‌نگار";
   const avatar = data.user?.avatar && data.user.name === author ? data.user.avatar : undefined;
-  const words = body.trim() ? body.trim().split(/\s+/).length : 0;
-  const minutes = Math.max(1, Math.ceil(body.length / 650));
 
   // هشدار خروج از صفحه با تغییرات ذخیره‌نشده
   useEffect(() => {
@@ -122,8 +129,8 @@ function StoryForm({ previous }: { previous: Story }) {
 
   // سفرنامه‌ای که همین حالا در فرم است؛ ورودی پیش‌نمایش و کارت کنار صفحه
   const draftStory: Story = useMemo(
-    () => ({ ...previous, title: title.trim(), city: city.trim(), body: body.trim(), image, photos, journal, place: place || undefined, author }),
-    [previous, title, city, body, image, photos, journal, place, author],
+    () => ({ ...previous, title: title.trim(), city, body: body.trim(), image, photos, journal, author }),
+    [previous, title, city, body, image, photos, journal, author],
   );
   const closePreview = useCallback(() => setPreviewOpen(false), []);
 
@@ -146,83 +153,73 @@ function StoryForm({ previous }: { previous: Story }) {
     uploadCover(e.dataTransfer.files?.[0]);
   }
 
-  function changeStatus(status: "draft" | "published") {
-    const story: Story = {
-      ...previous,
-      title: title.trim(),
-      city: city.trim(),
-      body: body.trim(),
-      image,
-      photos,
-      journal,
-      place: place || undefined,
-      status,
-      publishedAt: status === "published" ? previous.publishedAt || new Date().toISOString() : undefined,
-    };
-    update((d) => ({
-      ...d,
-      published: status === "published" ? put(d.published, story) : d.published.filter((x) => x.id !== story.id),
-      drafts: status === "draft" ? put(d.drafts, story) : d.drafts.filter((x) => x.id !== story.id),
-    }));
-    notice(status === "draft" ? "سفرنامه به پیش‌نویس‌ها برگشت." : "سفرنامه منتشر شد.");
-    router.push("/profile?tab=stories");
+  function patchStop(index: number, patch: Partial<Journal[number]>) {
+    setJournal((old) => old.map((j, i) => (i === index ? { ...j, ...patch } : j)));
   }
-  function deleteStory() {
-    update((d) => ({
-      ...d,
-      published: d.published.filter((x) => x.id !== previous.id),
-      drafts: d.drafts.filter((x) => x.id !== previous.id),
-    }));
-    notice("سفرنامه حذف شد.");
-    router.push("/profile?tab=stories");
+  async function persist(status: "draft" | "published", leave: boolean) {
+    const input = {
+      title: title.trim(), body: body.trim(), cityId, place: null, image, status,
+      startDate: startDate || null, endDate: endDate || null, photos, journal,
+    };
+    if (JSON.stringify(input).length > 8_500_000) return notice("حجم عکس‌های جدید زیاد است؛ چند عکس را جداگانه ذخیره کن.");
+    setBusy(true);
+    try {
+      const story = previous.id ? await updateStory(previous.id, input) : await createStory(input);
+      acceptServerData((d) => ({
+        ...d,
+        drafts: status === "draft" ? put(d.drafts, story) : d.drafts.filter((x) => x.id !== story.id),
+        published: status === "published" ? put(d.published, story) : d.published.filter((x) => x.id !== story.id),
+      }));
+      // سرور آدرس عکس‌های تازه را برمی‌گرداند؛ فرم با همان مقادیر هماهنگ می‌شود.
+      const next = { image: story.image, photos: story.photos || [], journal: story.journal || [] };
+      P(next.image);
+      setPhotos(next.photos);
+      setJournal(next.journal);
+      setSaved(JSON.stringify({ title, cityId, body, image: next.image, photos: next.photos, journal: next.journal, startDate, endDate }));
+      notice(status === "published" ? "سفرنامه منتشر و ذخیره شد." : "پیش‌نویس خصوصی ذخیره شد.");
+      if (leave) router.push("/travelogues/" + encodeURIComponent(story.id));
+      else if (!previous.id) router.replace("/travelogues/edit?id=" + encodeURIComponent(story.id));
+    } catch (error) {
+      notice(apiErrorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function removeStory() {
+    setBusy(true);
+    try {
+      await deleteStory(previous.id);
+      acceptServerData((d) => ({
+        ...d,
+        drafts: d.drafts.filter((x) => x.id !== previous.id),
+        published: d.published.filter((x) => x.id !== previous.id),
+      }));
+      notice("سفرنامه حذف شد.");
+      router.push("/profile?tab=stories");
+    } catch (error) {
+      notice(apiErrorMessage(error));
+      setBusy(false);
+    }
   }
   function save(publish: boolean) {
+    if (busy) return;
     if (publish) {
-      const next: Errors = { title: !title.trim(), city: !city.trim(), body: !body.trim() };
+      const next: Errors = { title: !title.trim(), city: !cityId, body: !body.trim() && !journal.some((j) => j.text.trim()) };
       if (next.title || next.city || next.body) {
         setErrors(next);
-        notice("عنوان، شهر و متن را کامل کن.");
-        const first = next.title ? "f-title" : next.city ? "f-city" : "f-body";
-        document.getElementById(first)?.focus();
+        notice("عنوان، شهر و متن دست‌کم یک خاطره را کامل کن.");
+        document.getElementById(next.title ? "f-title" : next.city ? "f-city" : "add-memory")?.focus();
         return;
       }
     }
     setErrors({});
-    const story = {
-      ...previous,
-      id: previous.id,
-      title: title.trim(),
-      city: city.trim(),
-      author,
-      body: body.trim(),
-      image,
-      photos,
-      journal,
-      likes: previous?.likes || 0,
-      place: place || undefined,
-      trip: previous.trip,
-      summary: body.trim().slice(0, 200),
-      status: publish ? ("published" as const) : ("draft" as const),
-      createdAt: previous?.createdAt || new Date().toISOString(),
-      publishedAt: publish ? previous?.publishedAt || new Date().toISOString() : undefined,
-      plan: previous.plan,
-    };
-    update((d) =>
-      !d.drafts.some((x) => x.id === previous.id) && !d.published.some((x) => x.id === previous.id)
-        ? d
-        : publish
-          ? { ...d, published: put(d.published, story), drafts: d.drafts.filter((x) => x.id !== story.id) }
-          : { ...d, drafts: put(d.drafts, story), published: d.published.filter((x) => x.id !== story.id) },
-    );
-    notice(publish ? (isPublished ? "تغییرات سفرنامه ذخیره شد." : "سفرنامه منتشر شد.") : "پیش‌نویس ذخیره شد.");
-    setSaved(snapshot);
-    if (publish) router.push("/travelogues/" + story.id);
+    persist(publish ? "published" : "draft", publish);
   }
 
   const checklist = [
     { label: "عنوان سفرنامه", done: !!title.trim(), required: true },
-    { label: "شهر یا منطقه", done: !!city.trim(), required: true },
-    { label: "متن سفرنامه", done: !!body.trim(), required: true },
+    { label: "شهر یا منطقه", done: !!cityId, required: true },
+    { label: "خاطرات سفر", done: !!body.trim() || journal.some((j) => !!j.text.trim()), required: true },
     { label: "کاور اختصاصی", done: customCover, required: false },
     { label: "عکس در آلبوم", done: photos.length > 0, required: false },
   ];
@@ -230,7 +227,7 @@ function StoryForm({ previous }: { previous: Story }) {
 
   return (
     <div className="wrap page">
-      <Heading eyebrow="دفتر سفر" title="ویرایش سفرنامه" description="پیش‌نویس سفر را مرور کن، با پیش‌نمایش ببین چطور دیده می‌شود و هر زمان آماده بودی منتشر کن.">
+      <Heading eyebrow="دفتر سفر" title={previous.id ? "ویرایش سفرنامه" : "سفرنامهٔ تازه"} description="پیش‌نویس سفر را مرور کن، با پیش‌نمایش ببین چطور دیده می‌شود و هر زمان آماده بودی منتشر کن.">
         <div className={st.status}>
           <span className={`${st.pill} ${isPublished ? st.pillLive : ""}`}>{isPublished ? "منتشرشده" : "پیش‌نویس"}</span>
           {dirty && <span className={st.dirty}>تغییرات ذخیره‌نشده</span>}
@@ -277,28 +274,31 @@ function StoryForm({ previous }: { previous: Story }) {
               <div className={st.twoCol}>
                 <div className={st.field}>
                   <label htmlFor="f-city">شهر یا منطقه</label>
-                  <input
+                  <select
                     id="f-city"
-                    value={city}
-                    maxLength={50}
+                    value={cityId ?? ""}
                     aria-invalid={errors.city || undefined}
                     onChange={(e) => {
-                      C(e.target.value);
+                      C(e.target.value ? Number(e.target.value) : null);
                       if (errors.city) setErrors((x) => ({ ...x, city: false }));
                     }}
-                  />
-                  {errors.city && <span className={st.err}>شهر یا منطقه را وارد کن.</span>}
-                </div>
-                <div className={st.field}>
-                  <label htmlFor="f-place">مکان مرتبط (اختیاری)</label>
-                  <select id="f-place" value={place} onChange={(e) => S(e.target.value)}>
-                    <option value="">بدون مکان مشخص</option>
-                    {places.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.title} · {p.city}
-                      </option>
+                  >
+                    <option value="">انتخاب شهر مقصد</option>
+                    {cities.data?.map((c) => (
+                      <option key={c.city_id} value={c.city_id}>{c.name} · {c.province_name}</option>
                     ))}
                   </select>
+                  {errors.city && <span className={st.err}>شهر یا منطقه را وارد کن.</span>}
+                </div>
+              </div>
+              <div className={st.twoCol}>
+                <div className={st.field}>
+                  <label htmlFor="f-start">تاریخ شروع سفر</label>
+                  <input id="f-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+                </div>
+                <div className={st.field}>
+                  <label htmlFor="f-end">تاریخ پایان سفر</label>
+                  <input id="f-end" type="date" value={endDate} min={startDate || undefined} onChange={(e) => setEndDate(e.target.value)} />
                 </div>
               </div>
             </section>
@@ -351,40 +351,10 @@ function StoryForm({ previous }: { previous: Story }) {
               <small className={st.hint}>فایل را بکش و رها کن یا از دکمه انتخاب کن · حداکثر ۱٫۲ مگابایت</small>
             </section>
 
-            {/* ۳ — متن */}
-            <section className={st.card}>
-              <header className={st.cardHead}>
-                <span className={st.step}>۳</span>
-                <div>
-                  <h2>متن سفرنامه</h2>
-                  <p>خط اول به‌صورت برجسته نمایش داده می‌شود؛ با یک جملهٔ جذاب شروع کن.</p>
-                </div>
-              </header>
-              <div className={st.field}>
-                <label htmlFor="f-body" className={st.sr}>متن سفرنامه</label>
-                <textarea
-                  id="f-body"
-                  rows={12}
-                  value={body}
-                  maxLength={10000}
-                  aria-invalid={errors.body || undefined}
-                  onChange={(e) => {
-                    B(e.target.value);
-                    if (errors.body) setErrors((x) => ({ ...x, body: false }));
-                  }}
-                  placeholder="از اینکه چرا این سفر را رفتی، چه دیدی و چه حسی داشتی بنویس…"
-                />
-                <div className={st.meta}>
-                  {errors.body ? <span className={st.err}>متن سفرنامه را بنویس.</span> : <small>{fa(words)} کلمه · حدود {fa(minutes)} دقیقه مطالعه</small>}
-                  <small>{fa(body.length)} / {fa(10000)}</small>
-                </div>
-              </div>
-            </section>
-
-            {/* ۴ — آلبوم */}
+            {/* ۳ — آلبوم */}
             <section className={st.card} aria-label="ویرایش تصاویر سفرنامه">
               <header className={st.cardHead}>
-                <span className={st.step}>۴</span>
+                <span className={st.step}>۳</span>
                 <div>
                   <h2>آلبوم سفر</h2>
                   <p>عکس‌ها را اضافه، جایگزین یا حذف کن · هر عکس تا ۳۰۰ کیلوبایت.</p>
@@ -436,70 +406,80 @@ function StoryForm({ previous }: { previous: Story }) {
               </div>
             </section>
 
-            {/* ۵ — خاطرات روزانه */}
-            {journal.length > 0 && (
-              <section className={st.card}>
-                <header className={st.cardHead}>
-                  <span className={st.step}>۵</span>
-                  <div>
-                    <h2>عکس خاطرات روزانه</h2>
-                    <p>برای هر روز یک عکس انتخاب کن تا کنار خاطرهٔ همان روز نمایش داده شود.</p>
-                  </div>
-                </header>
-                <ul className={st.days}>
-                  {journal.map((entry, i) => (
-                    <li className={st.day} key={i}>
-                      <div className={st.dayThumb}>
-                        {entry.photo ? (
-                          <>
-                            <Photo src={entry.photo} alt={entry.title} />
-                            <div className={st.tileTools}>
-                              <label className={st.tool} title="جایگزینی عکس">
-                                <Ico name="swap" size={16} />
-                                <span className={st.sr}>جایگزینی عکس روز {fa(entry.day)}</span>
-                                <input
-                                  className={st.sr}
-                                  type="file"
-                                  accept="image/*"
-                                  onChange={(e) => {
-                                    const input = e.currentTarget;
-                                    readPhoto(input.files?.[0], (url) => patchJournal(i, url));
-                                    input.value = "";
-                                  }}
-                                />
-                              </label>
-                              <button type="button" className={st.tool} title="حذف عکس" aria-label={`حذف عکس روز ${fa(entry.day)}`} onClick={() => patchJournal(i)}>
-                                <Ico name="trash" size={16} />
-                              </button>
-                            </div>
-                          </>
-                        ) : (
-                          <label className={st.add}>
-                            <Ico name="image" size={20} />
-                            <span>افزودن عکس</span>
-                            <input
-                              className={st.sr}
-                              type="file"
-                              accept="image/*"
-                              onChange={(e) => {
+            {/* ۴ — خاطرات روزانه */}
+            <section className={st.card} aria-label="خاطرات سفر">
+              <header className={st.cardHead}>
+                <span className={st.step}>۴</span>
+                <div>
+                  <h2>خاطرات روزبه‌روز</h2>
+                  <p>هر جایی را که دیدی انتخاب کن و خاطره‌اش را بنویس؛ همین‌ها مکان‌های سفرنامه می‌شوند.</p>
+                </div>
+              </header>
+              <ul className={st.days}>
+                {journal.map((entry, i) => (
+                  <li className={st.journalCard} key={i}>
+                    <div className={st.dayThumb}>
+                      {entry.photo ? (
+                        <>
+                          <Photo src={entry.photo} alt={entry.title} />
+                          <div className={st.tileTools}>
+                            <label className={st.tool} title="جایگزینی عکس">
+                              <Ico name="swap" size={16} />
+                              <span className={st.sr}>جایگزینی عکس خاطره {fa(i + 1)}</span>
+                              <input className={st.sr} type="file" accept="image/*" onChange={(e) => {
                                 const input = e.currentTarget;
                                 readPhoto(input.files?.[0], (url) => patchJournal(i, url));
                                 input.value = "";
-                              }}
-                            />
-                          </label>
-                        )}
-                      </div>
-                      <div className={st.dayInfo}>
-                        <span className={st.dayTag}>روز {fa(entry.day)}</span>
-                        <strong>{entry.title}</strong>
-                        {entry.text && <p>{entry.text}</p>}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
+                              }} />
+                            </label>
+                            <button type="button" className={st.tool} aria-label="حذف عکس" onClick={() => patchJournal(i)}>
+                              <Ico name="trash" size={16} />
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <label className={st.add}>
+                          <Ico name="image" size={20} />
+                          <span>افزودن عکس</span>
+                          <input className={st.sr} type="file" accept="image/*" onChange={(e) => {
+                            const input = e.currentTarget;
+                            readPhoto(input.files?.[0], (url) => patchJournal(i, url));
+                            input.value = "";
+                          }} />
+                        </label>
+                      )}
+                    </div>
+                    <div className={st.dayInfo}>
+                      <label className={st.journalLabel} htmlFor={`journal-day-${i}`}>روز سفر</label>
+                      <input id={`journal-day-${i}`} type="number" min={1} max={60} className={st.journalTitleInput} value={entry.day}
+                        onChange={(e) => patchStop(i, { day: Math.min(60, Math.max(1, Number(e.target.value) || 1)) })} />
+                      <label className={st.journalLabel} htmlFor={`journal-place-${i}`}>مکان بازدیدشده</label>
+                      <select id={`journal-place-${i}`} className={st.journalTitleInput} value={entry.placeId || ""}
+                        onChange={(e) => {
+                          const found = places.find((p) => p.id === e.target.value);
+                          patchStop(i, { placeId: found?.id || null, placeName: found?.title || null, title: !entry.title || entry.title === entry.placeName ? found?.title || "" : entry.title });
+                        }}>
+                        <option value="">جایی خارج از فهرست</option>
+                        {places.map((p) => <option key={p.id} value={p.id}>{p.title} · {p.city}</option>)}
+                      </select>
+                      <label className={st.journalLabel} htmlFor={`journal-title-${i}`}>عنوان خاطره</label>
+                      <input id={`journal-title-${i}`} className={st.journalTitleInput} value={entry.title} maxLength={200}
+                        onChange={(e) => patchStop(i, { title: e.target.value })} placeholder="مثلاً بازدید از باغ ارم" />
+                      <label className={st.journalLabel} htmlFor={`journal-text-${i}`}>متن خاطره</label>
+                      <textarea id={`journal-text-${i}`} className={st.journalTextInput} value={entry.text} rows={4} maxLength={20000}
+                        onChange={(e) => patchStop(i, { text: e.target.value })} placeholder="اتفاق‌ها، حس‌وحال و جزئیات را بنویس…" />
+                      <button type="button" className="button secondary" onClick={() => setJournal((old) => old.filter((_, j) => j !== i))}>حذف خاطره</button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              {journal.length < 60 && (
+                <button id="add-memory" type="button" className="button secondary" onClick={() => setJournal((old) => [...old, { day: old.at(-1)?.day || 1, title: "", text: "" }])}>
+                  <Ico name="plus" size={16} />
+                  افزودن خاطره
+                </button>
+              )}
+            </section>
 
             {/* نوار عملیات */}
             <div className={st.bar}>
@@ -512,11 +492,11 @@ function StoryForm({ previous }: { previous: Story }) {
                   پیش‌نمایش
                 </button>
                 {!isPublished && (
-                  <button type="button" className="button secondary" onClick={() => save(false)}>
+                  <button type="button" className="button secondary" disabled={busy} onClick={() => save(false)}>
                     ذخیره پیش‌نویس
                   </button>
                 )}
-                <button className="button">
+                <button className="button" disabled={busy}>
                   {isPublished ? "ذخیره تغییرات" : "انتشار سفرنامه"}
                   <Ico name="arrow" size={18} />
                 </button>
@@ -532,14 +512,14 @@ function StoryForm({ previous }: { previous: Story }) {
             </div>
             <div className={st.dangerActions}>
               {isPublished && (
-                <button type="button" className="button secondary" onClick={() => changeStatus("draft")}>
+                <button type="button" className="button secondary" disabled={busy} onClick={() => persist("draft", false)}>
                   لغو انتشار
                 </button>
               )}
-              {confirmDelete ? (
+              {!previous.id ? null : confirmDelete ? (
                 <span className={st.confirm}>
                   <b>این سفرنامه برای همیشه حذف شود؟</b>
-                  <button type="button" className={st.delete} onClick={deleteStory}>بله، حذف شود</button>
+                  <button type="button" className={st.delete} disabled={busy} onClick={removeStory}>بله، حذف شود</button>
                   <button type="button" className="button secondary" onClick={() => setConfirmDelete(false)}>انصراف</button>
                 </span>
               ) : (
@@ -557,15 +537,15 @@ function StoryForm({ previous }: { previous: Story }) {
           <div className={st.mini}>
             <div className={st.miniCover}>
               <Photo src={image} alt="" />
-              <span className={st.miniCity}><Ico name="pin" size={13} />{city.trim() || "شهر سفر"}</span>
+              <span className={st.miniCity}><Ico name="pin" size={13} />{city || "شهر سفر"}</span>
             </div>
             <div className={st.miniBody}>
               <small>پیش‌نمایش کارت سفرنامه</small>
               <h3>{title.trim() || "عنوان سفرنامه"}</h3>
-              <p>{body.trim() ? body.trim().slice(0, 110) + (body.trim().length > 110 ? "…" : "") : "با نوشتن متن، خلاصهٔ آن اینجا دیده می‌شود."}</p>
+              <p>{(body || journal.map((j) => j.text).join(" ")).trim().slice(0, 110) || "خاطراتت را بنویس تا خلاصه‌اش اینجا دیده شود."}</p>
               <div className={st.miniFoot}>
                 <span>{author}</span>
-                <span>{fa(photos.length)} عکس · {fa(journal.length)} روز</span>
+                <span>{fa(photos.length)} عکس · {fa(new Set(journal.map((j) => j.day)).size)} روز</span>
               </div>
             </div>
             <button type="button" className={`button ${st.miniBtn}`} onClick={() => setPreviewOpen(true)}>
