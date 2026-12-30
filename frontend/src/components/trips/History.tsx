@@ -1,7 +1,14 @@
 
 "use client";
 
-import { CalendarDays, MapPin, Camera, Wallet, ArrowLeft } from "lucide-react";
+import {
+  CalendarDays,
+  MapPin,
+  Camera,
+  Wallet,
+  ArrowLeft,
+  Ban
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { fa } from "@/lib/data";
 import { useStore, type Trip } from "@/lib/state";
@@ -12,6 +19,7 @@ import {
   getMyExecutions,
   getExecution,
   getExecutionExpenses,
+  cancelExecution,
 } from "@/lib/executions-api";
 import { getPlanFromServer } from "@/lib/plans-api";
 import s from "./TripRecap.module.css";
@@ -20,6 +28,34 @@ export function History() {
   const { data, ready, acceptServerData, notice } = useStore();
   const [filter, F] = useState("همه");
   const [query, Q] = useState("");
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+
+  async function handleCancelTrip(trip: Trip) {
+    if (cancellingId) return;
+
+    const confirmed = window.confirm(
+      `سفر «${trip.plan.title}» لغو شود؟ اطلاعات و سوابق آن در دیتابیس باقی می‌ماند.`,
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setCancellingId(String(trip.id));
+
+      await cancelExecution(String(trip.id));
+
+      acceptServerData((prev) => ({
+        ...prev,
+        active: prev.active?.id === trip.id ? null : prev.active,
+      }));
+
+      notice("سفر با موفقیت لغو شد.");
+    } catch (error) {
+      notice(error instanceof Error ? error.message : "لغو سفر ناموفق بود.");
+    } finally {
+      setCancellingId(null);
+    }
+  }
 
   useEffect(() => {
     console.log("History state:", {
@@ -236,6 +272,19 @@ export function History() {
                     {t.finished ? "جزئیات سفر" : "ادامه سفر"}{" "}
                     <ArrowLeft size={16} />
                   </Action>
+                  {!t.finished && data.active?.id === t.id && (
+                    <button
+                      type="button"
+                      className={s.cancelButton}
+                      onClick={() => handleCancelTrip(t)}
+                      disabled={cancellingId === String(t.id)}
+                    >
+                      <Ban size={16} />
+                      {cancellingId === String(t.id)
+                        ? "در حال لغو..."
+                        : "لغو سفر"}
+                    </button>
+                  )}
                 </div>
               </article>
             );

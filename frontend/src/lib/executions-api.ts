@@ -81,17 +81,18 @@ export async function startExecution(input: StartExecutionInput) {
   };
 }
 
-export async function getActiveExecution() {
+export async function getActiveExecution(): Promise<Execution | null> {
   const result =
-    await apiGet<ApiResult<{ execution: Execution }>>("executions/active");
+    await apiGet<ApiResult<{ execution: Execution | null }>>(
+      "executions/active",
+    );
 
-  if (!result.success || !result.execution) {
+  if (!result.success) {
     throw new Error(result.message || "دریافت سفر فعال ناموفق بود.");
   }
 
-  return result.execution;
+  return result.execution ?? null;
 }
-
 export async function getExecution(id: string) {
   if (!/^\d+$/.test(id)) {
     throw new Error("شناسه اجرای سفر معتبر نیست.");

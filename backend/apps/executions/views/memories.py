@@ -46,7 +46,11 @@ def upsert_memory(request, execution_id, item_id):
                 item = get_owned_item(cursor, execution_id, item_id, user_id, lock=True)
                 if not item:
                     return api_error("فعالیت موردنظر پیدا نشد.", 404)
-                _, _, day_number, execution_status, item_status, _ = item
+                _, _, day_number, execution_status  ,  item_status, _ = item
+
+                if item_status == "skipped":
+                     return api_error("برای فعالیت صرف‌نظرشده امکان ثبت خاطره وجود ندارد.", 409)
+                
                 if execution_status != "in_progress":
                     return api_error("فقط سفر در حال اجرا قابل ویرایش است.", 409)
                 cursor.execute("""
@@ -148,5 +152,7 @@ def delete_memory(request, execution_id, item_id):
             return api_error("فعالیت موردنظر پیدا نشد.", 404)
         if item[3] != "in_progress":
             return api_error("فقط سفر در حال اجرا قابل ویرایش است.", 409)
+        if item[4] == "skipped":
+            return api_error("برای فعالیت صرف‌نظرشده امکان آپلود تصویر وجود ندارد.", 409)
         cursor.execute("DELETE FROM memories WHERE execution_item_id = %s", [item_id])
     return api_success("خاطره حذف شد.")

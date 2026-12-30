@@ -300,7 +300,11 @@ def get_place_detail(request, place_id):
             r.created_at,
             u.user_id,
             COALESCE(u.username, '') AS username,
-            COALESCE(u.full_name, u.username, 'کاربر ره‌نگار') AS full_name,
+            COALESCE(
+              NULLIF(TRIM(CONCAT_WS(' ', u.first_name, u.last_name)), ''),
+              NULLIF(u.username, ''),
+                'کاربر ره‌نگار'
+            ) AS full_name,
             u.profile_image_url
         FROM reviews r
         LEFT JOIN users u ON u.user_id = r.user_id

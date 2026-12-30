@@ -120,6 +120,9 @@ def get_execution_detail(request, execution_id):
         """, [execution_id, user_id])
         row = cursor.fetchone()
         if not row:
-            return api_error("اجرای سفر پیدا نشد.", 404)
+            return JsonResponse({
+                "success": True,
+                "execution": None
+            })
         execution = _build_execution(cursor, row)
     return JsonResponse({"success": True, "execution": execution})

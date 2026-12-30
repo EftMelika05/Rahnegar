@@ -168,6 +168,12 @@ export function Active() {
 
           const activityId = String(item.activityId);
 
+          if (item.status === "skipped") {
+            delete serverMemories[activityId];
+            delete serverRatings[activityId];
+            return;
+          }
+
           if (item.memory) {
             serverMemories[activityId] = {
               text: item.memory.text || "",
@@ -380,9 +386,19 @@ export function Active() {
         throw new Error(result.message || "تغییر وضعیت فعالیت ناموفق بود.");
       }
 
-      // وضعیت را در رابط کاربری هم به‌روزرسانی کن.
+      // وضعیت و اطلاعات خاطره و امتیاز را در رابط کاربری به‌روزرسانی کن.
       acceptServerData((d) => {
         if (!d.active) return d;
+
+        const memories = { ...(d.active.memories || {}) };
+        const ratings = {
+          ...((d.active as RatedTrip).ratings || {}),
+        };
+
+        if (status === "skipped") {
+          delete memories[activityId];
+          delete ratings[activityId];
+        }
 
         return {
           ...d,
@@ -397,6 +413,8 @@ export function Active() {
                   : "pending",
             ),
             id: executionId,
+            memories,
+            ratings,
             plan: {
               ...d.active.plan,
               activities: d.active.plan.activities.map((a) =>
