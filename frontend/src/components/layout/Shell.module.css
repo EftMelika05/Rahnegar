@@ -306,3 +306,25 @@
 .profileDropdown .logoutButton { display:flex; align-items:center; gap:10px; text-align:start; width:100%; padding:11px 12px; margin-top:4px; border:0; border-top:1px solid var(--rn-linen); border-radius:0 0 9px 9px; background:transparent; color:var(--rn-midnight); font:inherit; font-size:.88rem; cursor:pointer; }
 .profileDropdown .logoutButton:hover { background:var(--rn-linen); }
 @media(max-width:700px){.brandMark{width:36px;height:36px;}}
+
+/* ───── هدر: شیشه‌ای، با خط افق و مسیر پرواز ───── */
+.header.header { position: sticky; top: 0; z-index: 30; background: rgba(252, 251, 248, 0.86); backdrop-filter: blur(14px) saturate(1.3); border-bottom: 0; box-shadow: 0 8px 26px rgba(60, 62, 74, 0.08); }
+.header > :global(.wrap) { position: relative; z-index: 2; padding-bottom: 14px; }
+.header :global(.brand) img { transition: transform 0.5s; }
+.header :global(.brand):hover img { transform: rotate(-12deg) scale(1.08); }
+.header :global(.nav) { gap: 6px; }
+.header :global(.nav a) { padding: 8px 18px; border: 0; border-radius: 999px; transition: background 0.2s, color 0.2s, transform 0.2s; }
+.header :global(.nav a:hover) { background: #e6ded0; transform: translateY(-2px); }
+.header :global(.nav a[aria-current]) { background: #3c3e4a; color: #f3f1ec; box-shadow: 0 6px 16px rgba(60, 62, 74, 0.22); }
+.route { position: absolute; inset-inline: 0; bottom: 0; height: 34px; overflow: hidden; pointer-events: none; z-index: 1; }
+.hills { position: absolute; inset: 0; width: 100%; height: 100%; }
+.trail { position: absolute; left: 0; right: 0; bottom: 10px; height: 2px; background: repeating-linear-gradient(90deg, #a9957d 0 9px, transparent 9px 18px); animation: trail 1.6s linear infinite; }
+.plane { position: absolute; bottom: 2px; left: 105%; display: grid; color: #3c3e4a; animation: fly 16s linear infinite; }
+.plane svg { transform: rotate(-135deg); fill: #3c3e4a; filter: drop-shadow(0 2px 3px rgba(60, 62, 74, 0.35)); }
+@keyframes trail { to { background-position-x: -18px; } }
+@keyframes fly { 0% { left: 102%; translate: 0 0; } 25% { translate: 0 -5px; } 50% { translate: 0 0; } 75% { translate: 0 -5px; } 100% { left: -4%; translate: 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .trail, .plane { animation: none; }
+  .plane { left: 8%; }
+  .header :global(.brand) img, .header :global(.nav a) { transition: none; }
+}

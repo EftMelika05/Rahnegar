@@ -4,7 +4,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -161,56 +160,6 @@ function Landscape() {
   );
 }
 
-function RouteMap({ groups, active, onPick }: { groups: DayGroup[]; active: number; onPick: (i: number) => void }) {
-  const height = groups.length * 82 + 40;
-  const nodes = groups.map((g, i) => ({
-    x: i % 2 ? 92 : 268,
-    y: 52 + i * 82,
-    day: g.day,
-    filled: g.entries.length > 0,
-    name: g.entries.map((e) => e.entry.placeName || e.entry.title).filter(Boolean)[0] || "بدون خاطره",
-    more: Math.max(0, g.entries.length - 1),
-  }));
-  return (
-    <svg className={st.routeSvg} viewBox={`0 0 360 ${height}`} role="group" aria-label="نقشهٔ مسیر روزهای سفر">
-      <rect width="360" height={height} rx="22" fill="#f3f1ec" />
-      {nodes.map((n, i) => (
-        <g key={"terrain" + i} aria-hidden="true">
-          <path d={`M-20 ${n.y + 22} Q80 ${n.y - 40} 180 ${n.y + 24} T380 ${n.y + 6}`} fill="none" stroke="#e6ded0" strokeWidth="23" opacity=".8" />
-          <path d={`M${i % 2 ? 268 : 34} ${n.y + 24} l16 -23 15 23 10 -14 12 14Z`} fill="#c8b9a6" opacity=".52" />
-          {[0, 1, 2].map((j) => (
-            <Tree key={j} x={(i % 2 ? 276 : 30) + j * 22} y={n.y - 17 + (j % 2) * 12} tone={j === 1 ? "#9fa3ad" : "#c8b9a6"} />
-          ))}
-        </g>
-      ))}
-      {nodes.slice(1).map((n, i) => {
-        const p = nodes[i];
-        return (
-          <path key={i} d={`M${p.x} ${p.y} C${p.x} ${p.y + 58} ${n.x} ${n.y - 58} ${n.x} ${n.y}`} fill="none"
-            stroke={n.filled ? "#3c3e4a" : "#c8b9a6"} strokeWidth="3.5" strokeLinecap="round" strokeDasharray="6 8" aria-hidden="true" />
-        );
-      })}
-      {nodes.map((n, i) => (
-        <g key={i} className={st.station} role="button" tabIndex={0} aria-label={`رفتن به روز ${fa(n.day)}`} onClick={() => onPick(i)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              onPick(i);
-            }
-          }}>
-          {i === active && <circle cx={n.x} cy={n.y} r="21" fill="#c79a4b" opacity=".35" />}
-          <circle cx={n.x} cy={n.y} r="14" fill={n.filled ? "#3c3e4a" : "#fcfbf8"} stroke="#3c3e4a" strokeWidth="1.5" />
-          <text x={n.x} y={n.y + 4.5} textAnchor="middle" fontSize="12" fill={n.filled ? "#fff" : "#3c3e4a"}>{fa(n.day)}</text>
-          <text x={n.x} y={n.y - 25} textAnchor="middle" fontSize="11" fontWeight="700" fill="#3c3e4a">روز {fa(n.day)}</text>
-          <text x={n.x} y={n.y + 32} textAnchor="middle" fontSize="10.5" fill="#666873">
-            {(n.name.length > 24 ? n.name.slice(0, 23) + "…" : n.name) + (n.more ? ` +${fa(n.more)}` : "")}
-          </text>
-        </g>
-      ))}
-    </svg>
-  );
-}
-
 /** تاریخ روز n سفر از روی تاریخ شروع */
 function dayDate(start: string | null | undefined, day: number) {
   if (!start) return "";
@@ -233,8 +182,6 @@ export type StoryViewProps = {
 
 export function StoryView({ story: s, avatar, editHref, actions, preview = false }: StoryViewProps) {
   const [open, setOpen] = useState<number | null>(null);
-  const [active, setActive] = useState(0);
-  const dayRefs = useRef<(HTMLElement | null)[]>([]);
   const photos = useMemo(() => s.photos ?? [], [s.photos]);
   const journal = useMemo(() => s.journal ?? [], [s.journal]);
 
@@ -286,26 +233,6 @@ export function StoryView({ story: s, avatar, editHref, actions, preview = false
     return { items: list, journalIndex: map };
   }, [photos, journal]);
 
-  const goToDay = useCallback((i: number) => {
-    setActive(i);
-    dayRefs.current[i]?.scrollIntoView({ behavior: "smooth", block: "start" });
-    dayRefs.current[i]?.focus({ preventScroll: true });
-  }, []);
-
-  useEffect(() => {
-    const els = dayRefs.current.filter(Boolean) as HTMLElement[];
-    if (!els.length || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver(
-      (list) => {
-        const seen = list.find((e) => e.isIntersecting);
-        if (seen) setActive(Number((seen.target as HTMLElement).dataset.index));
-      },
-      { rootMargin: "-35% 0px -55% 0px" },
-    );
-    els.forEach((e) => io.observe(e));
-    return () => io.disconnect();
-  }, [groups]);
-
   const close = useCallback(() => setOpen(null), []);
   const move = useCallback(
     (d: number) => setOpen((i) => (i === null ? i : (i + d + items.length) % items.length)),
@@ -316,7 +243,6 @@ export function StoryView({ story: s, avatar, editHref, actions, preview = false
     { label: "مقصد", value: s.city },
     { label: "تاریخ سفر", value: tripDates },
     { label: "طول سفر", value: groups.length ? `${fa(groups.length)} روز` : "" },
-    { label: "خاطره‌ها", value: journal.length ? fa(journal.length) : "" },
     { label: "مکان‌ها", value: visited.length ? fa(visited.length) : "" },
     { label: "عکس‌ها", value: items.length ? fa(items.length) : "" },
   ].filter((f) => f.value);
@@ -382,32 +308,15 @@ export function StoryView({ story: s, avatar, editHref, actions, preview = false
         {paragraphs.length > 0 && (
           <article className={st.intro}>
             <span className={st.tape} aria-hidden="true" />
-            <h2>پیش از راه</h2>
+            <h2>دربارهٔ این سفر</h2>
             {paragraphs.map((p, i) => <p key={i}>{p}</p>)}
           </article>
         )}
 
-        {groups.length > 0 && (
-          <section className={st.mapCard} aria-label="مسیر سفر">
-            <div>
-              <small>مسیر سفر</small>
-              <h2>سفر، روز به روز</h2>
-              <p>هر ایستگاه، یک روز و یک خاطرهٔ تازه. روی هر کدام بزن تا به همان روز بروی.</p>
-              <p className={st.current}>روز {fa(groups[Math.min(active, groups.length - 1)].day)} از {fa(groups[groups.length - 1].day)}</p>
-            </div>
-            <RouteMap groups={groups} active={active} onPick={goToDay} />
-          </section>
-        )}
-
-        {groups.map((g, gi) => (
+        {groups.map((g) => (
           <section
             className={st.day}
             key={g.day}
-            data-index={gi}
-            tabIndex={-1}
-            ref={(el) => {
-              dayRefs.current[gi] = el;
-            }}
             aria-label={`روز ${fa(g.day)}`}
           >
             <Landscape />

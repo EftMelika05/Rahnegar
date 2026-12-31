@@ -6,7 +6,7 @@ import { brand } from "@/lib/data";
 import { useStore } from "@/lib/state";
 import { usePathname, useRouter } from "next/navigation";
 import { Icon, Action } from "../ui/Primitives";
-import { LogOut } from "lucide-react";
+import { LogOut, Plane } from "lucide-react";
 import styles from "./Shell.module.css";
 import {BackendBoundary} from "./BackendBoundary";
 
@@ -32,7 +32,15 @@ export function Shell({ children }: { children: ReactNode }) {
         رفتن به محتوا
       </a>
 
-      <header className="top">
+      <header className={`top ${styles.header}`}>
+        <div className={styles.route} aria-hidden="true">
+          <svg className={styles.hills} viewBox="0 0 1200 34" preserveAspectRatio="none">
+            <path fill="#e6ded0" d="M0 34V24L110 8l90 16 95-20 135 26 140-18 120 14 110-24 130 26 140-18 130 12v8Z" />
+            <path fill="#c8b9a6" opacity=".55" d="M0 34v-5l160-13 130 14 150-17 160 18 170-15 160 15 140-16 130 12v7Z" />
+          </svg>
+          <span className={styles.trail} />
+          <span className={styles.plane}><Plane size={22} /></span>
+        </div>
         <div className="wrap top-inner">
           <Link className="brand" href="/" aria-label="ره‌نگار">
             <img className={styles.brandMark} src="/rahnegar-mark.svg" alt="" width={44} height={44} />

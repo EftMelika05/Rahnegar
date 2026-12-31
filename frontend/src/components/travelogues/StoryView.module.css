@@ -35,15 +35,6 @@
 .intro p { line-height: 36px; font-size: 1rem; }
 .intro h2 { font-size: 1.1rem; line-height: 36px; color: #81705d; }
 
-.mapCard { display: grid; grid-template-columns: 1fr minmax(0, 420px); gap: 24px; align-items: center; padding: clamp(16px, 3cqw, 30px); background: #fcfbf8; border: 1px solid #dbd5cd; border-radius: 26px; }
-.mapCard > div { display: grid; gap: 8px; }
-.mapCard small { color: #81705d; font-weight: 700; }
-.mapCard p { color: #666873; font-size: 0.88rem; line-height: 2; }
-.mapCard .current { font-weight: 800; color: #3c3e4a; }
-.routeSvg { width: 100%; height: auto; display: block; }
-.station { cursor: pointer; }
-.station:focus-visible { outline: 2px solid #c79a4b; }
-
 .day { display: grid; gap: 22px; scroll-margin-top: 90px; outline: none; }
 .landscape { width: 100%; height: 56px; }
 .dayHead { display: flex; align-items: center; gap: 16px; }
@@ -102,7 +93,6 @@
   .hero { min-height: 380px; border-radius: 20px; }
   .heroBody { padding: 18px; }
   .facts { margin-inline-start: 0; }
-  .mapCard { grid-template-columns: minmax(0, 1fr); }
   .entry { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .left .polaroid { order: 0; }
   .wide .note { width: 94%; margin-top: -18px; }
@@ -112,5 +102,3 @@
   .dot { inset-inline-start: -39px; width: 28px; height: 28px; }
 }
 @media (prefers-reduced-motion: reduce) { .polaroid { transition: none; } }
-.routeSvg text { paint-order: stroke; stroke: #f3f1ec; stroke-width: 3px; stroke-linejoin: round; }
-.routeSvg g[role="button"] circle + text { stroke: none; }

@@ -94,7 +94,7 @@ function StoryForm({ previous }: { previous: Story }) {
     [cityId, C] = useState<number | null>(previous.cityId ?? null),
     [startDate, setStartDate] = useState(previous.startDate || ""),
     [endDate, setEndDate] = useState(previous.endDate || ""),
-    [body] = useState(previous?.body || ""),
+    [body, setBody] = useState(previous?.body || ""),
     [image, P] = useState(previous?.image || "masal"),
     [photos, setPhotos] = useState<string[]>(previous.photos || []),
     [journal, setJournal] = useState<Journal>(previous.journal || []);
@@ -303,10 +303,26 @@ function StoryForm({ previous }: { previous: Story }) {
               </div>
             </section>
 
-            {/* ۲ — کاور */}
+            {/* ۲ — دربارهٔ سفر */}
             <section className={st.card}>
               <header className={st.cardHead}>
                 <span className={st.step}>۲</span>
+                <div>
+                  <h2>دربارهٔ این سفر</h2>
+                  <p>نظرت، حال‌وهوای سفر، پیشنهادها و هر چیزی که دوست داری بگویی.</p>
+                </div>
+              </header>
+              <div className={st.field}>
+                <label htmlFor="f-body">توضیحات و نظر من</label>
+                <textarea id="f-body" value={body} rows={7} maxLength={10000} onChange={(e) => setBody(e.target.value)} placeholder="این سفر برایم چطور بود؟ به دیگران چه پیشنهادی دارم؟" />
+                <div className={st.meta}><span /><small>{fa(body.length)} / {fa(10000)}</small></div>
+              </div>
+            </section>
+
+            {/* ۳ — کاور */}
+            <section className={st.card}>
+              <header className={st.cardHead}>
+                <span className={st.step}>۳</span>
                 <div>
                   <h2>تصویر کاور</h2>
                   <p>اولین چیزی که خواننده می‌بیند. تصویر افقی بهترین نتیجه را می‌دهد.</p>
@@ -351,10 +367,10 @@ function StoryForm({ previous }: { previous: Story }) {
               <small className={st.hint}>فایل را بکش و رها کن یا از دکمه انتخاب کن · حداکثر ۱٫۲ مگابایت</small>
             </section>
 
-            {/* ۳ — آلبوم */}
+            {/* ۴ — آلبوم */}
             <section className={st.card} aria-label="ویرایش تصاویر سفرنامه">
               <header className={st.cardHead}>
-                <span className={st.step}>۳</span>
+                <span className={st.step}>۴</span>
                 <div>
                   <h2>آلبوم سفر</h2>
                   <p>عکس‌ها را اضافه، جایگزین یا حذف کن · هر عکس تا ۳۰۰ کیلوبایت.</p>
@@ -406,10 +422,10 @@ function StoryForm({ previous }: { previous: Story }) {
               </div>
             </section>
 
-            {/* ۴ — خاطرات روزانه */}
+            {/* ۵ — خاطرات روزانه */}
             <section className={st.card} aria-label="خاطرات سفر">
               <header className={st.cardHead}>
-                <span className={st.step}>۴</span>
+                <span className={st.step}>۵</span>
                 <div>
                   <h2>خاطرات روزبه‌روز</h2>
                   <p>هر جایی را که دیدی انتخاب کن و خاطره‌اش را بنویس؛ همین‌ها مکان‌های سفرنامه می‌شوند.</p>
