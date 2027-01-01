@@ -53,9 +53,7 @@ CREATE TABLE users (
 
     CONSTRAINT chk_users_exactly_one_contact
         CHECK (
-            (email IS NOT NULL AND mobile IS NULL)
-            OR
-            (email IS NULL AND mobile IS NOT NULL)
+            email IS NOT NULL OR mobile IS NOT NULL
         )
 );
 

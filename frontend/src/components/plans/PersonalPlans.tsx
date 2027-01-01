@@ -56,7 +56,7 @@ async function readJson<T>(response: Response, endpoint: string): Promise<T> {
 }
 
 async function csrfToken() {
-  const endpoint = "/backend-api/accounts/csrf/";
+  const endpoint = "/backend-api/accounts/csrf";
   const response = await fetch(endpoint, {
     credentials: "include",
     headers: { Accept: "application/json" },
@@ -102,7 +102,7 @@ export function PersonalPlans() {
       setLoadingPlans(true);
 
       try {
-        const endpoint = "/backend-api/plans/my-plans/";
+        const endpoint = "/backend-api/plans/my-plans";
 
         const response = await fetch(endpoint, {
           method: "GET",
@@ -122,7 +122,7 @@ export function PersonalPlans() {
 
         const details = await Promise.all(
           result.plans.map(async (item) => {
-            const detailEndpoint = `/backend-api/plans/${item.id}/`;
+            const detailEndpoint = `/backend-api/plans/${item.id}`;
 
             const detailResponse = await fetch(detailEndpoint, {
               credentials: "include",
@@ -140,10 +140,15 @@ export function PersonalPlans() {
             }
 
             const p = detailResult.plan;
+            const planId = item.id ?? p.id;
+            console.log("LIST ITEM:", item);
+            console.log("PLAN DETAIL:", p);
+            console.log("PLAN ID:", item.id, p.id);
+        
 
             return {
-              id: String(p.id),
-              serverId: Number(p.id),
+              id: String(planId),
+              serverId: Number(planId),
               title: p.title,
               description: p.description || "",
               city: p.city || "",
@@ -157,6 +162,8 @@ export function PersonalPlans() {
               dayThemes: p.dayThemes || [],
               wanted: (p.wanted || []).map(String),
               backendGenerated: true,
+              executionStatus: item.execution_status ?? null,
+              hasCompletedExecution: item.has_completed_execution === true,
               activities: (p.activities || []).map((a: any) => ({
                 id: String(a.id),
                 day: Number(a.day),
@@ -173,6 +180,7 @@ export function PersonalPlans() {
         );
 
         if (mounted) {
+          console.log("PLANS FROM API:", details);
           acceptServerData((d) => ({ ...d, custom: details }));
         }
       } catch (error) {
@@ -211,7 +219,7 @@ export function PersonalPlans() {
       setLoadingExecution(true);
 
       try {
-        const endpoint = "/backend-api/executions/active/";
+        const endpoint = "/backend-api/executions/active";
 
         const response = await fetch(endpoint, {
           credentials: "include",
@@ -277,7 +285,7 @@ export function PersonalPlans() {
     : null;
   const all = [
     ...new Map(
-      [...own, ...saved, ...(activePlan ? [activePlan] : [])].map((p) => [
+      [...saved, ...own, ...(activePlan ? [activePlan] : [])].map((p) => [
         p.id,
         p,
       ]),
@@ -313,7 +321,7 @@ export function PersonalPlans() {
     try {
       setStarting(true);
       const token = await csrfToken();
-      const endpoint = "/backend-api/executions/start/";
+      const endpoint = "/backend-api/executions/start";
       const response = await fetch(endpoint, {
         method: "POST",
         credentials: "include",
@@ -364,7 +372,7 @@ export function PersonalPlans() {
     try {
       setCancelling(true);
       const token = await csrfToken();
-      const endpoint = `/backend-api/executions/${encodeURIComponent(activeExecution.id)}/cancel/`;
+      const endpoint = `/backend-api/executions/${encodeURIComponent(activeExecution.id)}/cancel`;
       const response = await fetch(endpoint, {
         method: "POST",
         credentials: "include",
@@ -383,7 +391,9 @@ export function PersonalPlans() {
       setCancelling(false);
     }
   }
+  
   async function removePlan() {
+    
     if (!remove) return;
     const target = remove;
     const id = target.id;
@@ -393,9 +403,11 @@ export function PersonalPlans() {
       return;
     }
     try {
+      console.log("Plan to delete:", target);
+      console.log("Server ID:", target.serverId);
       if (!target.serverId) throw new Error("شناسه پلن در سرور موجود نیست.");
       {
-        const csrfResponse = await fetch("/backend-api/accounts/csrf/", {
+        const csrfResponse = await fetch("/backend-api/accounts/csrf", {
           method: "GET",
           credentials: "include",
         });
@@ -403,7 +415,7 @@ export function PersonalPlans() {
         if (!csrfResponse.ok || !csrfData.csrfToken)
           throw new Error("دریافت اطلاعات امنیتی از سرور ناموفق بود.");
         const response = await fetch(
-          `/backend-api/plans/${target.serverId}/delete/`,
+          `/backend-api/plans/${target.serverId}/delete`,
           {
             method: "DELETE",
             credentials: "include",
@@ -505,7 +517,9 @@ export function PersonalPlans() {
                         .then(() =>
                           acceptServerData((d) => ({
                             ...d,
-                            saved: bookmarked ? d.saved.filter((x) => x !== "plan:" + p.id) : [...d.saved, "plan:" + p.id],
+                            saved: bookmarked
+                              ? d.saved.filter((x) => x !== "plan:" + p.id)
+                              : [...d.saved, "plan:" + p.id],
                           })),
                         )
                         .catch(() => notice("ذخیره ناموفق بود."))
@@ -584,11 +598,14 @@ export function PersonalPlans() {
                     >
                       {mine ? <Pencil size={18} /> : <ArrowLeft size={18} />}
                     </Link>
-                    {mine && !running && (
+                    {mine && !running && !p.hasCompletedExecution && (
                       <button
                         className={s.icon}
                         aria-label="حذف پلن"
-                        onClick={() => setRemove(p)}
+                        onClick={() => {
+                          console.log("CLICKED PLAN:", p);
+                          setRemove(p)
+                        }}
                       >
                         <Trash2 size={18} />
                       </button>

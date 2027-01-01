@@ -76,7 +76,17 @@ def get_user_plans(request):
                 pc.start_date,
                 pc.end_date,
                 pc.created_at,
-                pc.updated_at
+                pc.updated_at,
+
+                latest.status AS execution_status,
+
+                EXISTS (
+                    SELECT 1
+                    FROM plan_executions pe
+                    WHERE pe.plan_card_id = pc.plan_card_id
+                    AND pe.user_id = %s
+                    AND pe.status = 'completed'
+                ) AS has_completed_execution
 
             FROM plan_cards pc
 
@@ -86,15 +96,23 @@ def get_user_plans(request):
             JOIN provinces pr
                 ON pr.province_id = pc.province_id
 
+            LEFT JOIN LATERAL (
+                SELECT pe.status
+                FROM plan_executions pe
+                WHERE pe.plan_card_id = pc.plan_card_id
+                AND pe.user_id = %s
+                ORDER BY pe.created_at DESC, pe.execution_id DESC
+                LIMIT 1
+            ) latest ON TRUE
+
             WHERE pc.creator_user_id = %s
 
             ORDER BY pc.updated_at DESC, pc.plan_card_id DESC
 
             LIMIT %s OFFSET %s
             """,
-            [user_id, page_size, offset]
+            [user_id, user_id, user_id, page_size, offset]
         )
-
         rows = cursor.fetchall()
 
     # 4. تبدیل نتایج دیتابیس به خروجی JSON
@@ -119,6 +137,8 @@ def get_user_plans(request):
             "end": row[13].isoformat() if row[13] else None,
             "createdAt": row[14].isoformat() if row[14] else None,
             "updatedAt": row[15].isoformat() if row[15] else None,
+            "execution_status": row[16],
+           "has_completed_execution": row[17],
         })
 
     # 5. پاسخ نهایی

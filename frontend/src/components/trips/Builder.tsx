@@ -752,17 +752,7 @@ export function Builder() {
               جدیدی ایجاد می‌کند.
             </p>
             <div className={s.bottom}>
-              <button
-                className={s.secondary}
-                disabled={saving || !!plan.savedId}
-                onClick={() => save(false)}
-              >
-                {saving
-                  ? "در حال ذخیره…"
-                  : plan.savedId
-                    ? "ذخیره شده در سرور"
-                    : "ذخیره پلن"}
-              </button>
+              
               <button
                 className={s.secondary}
                 onClick={() => router.push("/panel/plancards")}
