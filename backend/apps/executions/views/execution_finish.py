@@ -37,7 +37,20 @@ def complete_execution(request, execution_id):
                     updated_at = CURRENT_TIMESTAMP
                 WHERE execution_id = %s
             """, [execution_id])
-    return api_success("سفر با موفقیت به پایان رسید.", status_name="completed")
+            # سفری که تا آخر اجرا شده (و دست‌کم یک فعالیتش انجام شده) پلن‌کارت عمومی می‌شود.
+            # فقط برنامه‌ی سفر دیده می‌شود؛ هزینه‌ها و خاطرات در جدول‌های جدا و خصوصی‌اند.
+            cursor.execute("""
+                UPDATE plan_cards pc
+                SET visibility = 'public', status = 'published', updated_at = CURRENT_TIMESTAMP
+                FROM plan_executions e
+                WHERE e.execution_id = %s AND pc.plan_card_id = e.plan_card_id
+                  AND pc.creator_user_id = %s
+                  AND EXISTS (SELECT 1 FROM daily_execution_items i
+                              JOIN execution_days d ON d.execution_day_id = i.execution_day_id
+                              WHERE d.execution_id = e.execution_id AND i.status = 'completed')
+            """, [execution_id, user_id])
+            published = cursor.rowcount == 1
+    return api_success("سفر با موفقیت به پایان رسید.", status_name="completed", published=published)
 
 
 @require_POST

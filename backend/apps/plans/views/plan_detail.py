@@ -97,6 +97,7 @@ def get_plan_detail(request, plan_id):
             "city": row[8],
             "status": row[9],
             "visibility": row[10],
+            "isOwner": user_id is not None and row[16] == user_id,
             "isFeatured": row[11],
             "start": row[12].isoformat() if row[12] else None,
             "end": row[13].isoformat() if row[13] else None,

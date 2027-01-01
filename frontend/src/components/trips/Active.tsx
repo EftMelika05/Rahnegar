@@ -435,7 +435,7 @@ export function Active() {
 
     try {
       // ثبت پایان سفر در بک‌اند
-      await completeExecution(t.id);
+      const finished = await completeExecution(t.id);
 
       // پیش‌نویس خصوصی سفرنامه؛ خطای آن پایان سفر را برنمی‌گرداند.
       const draft = await createStoryFromTrip(t.id).catch(() => null);
@@ -452,7 +452,7 @@ export function Active() {
           : d,
       );
 
-      notice("سفر با موفقیت به پایان رسید.");
+      notice(finished.published ? "سفر تمام شد و برنامه‌اش به پلن‌کارت‌ها اضافه شد. از صفحهٔ پلن می‌توانی خصوصی‌اش کنی." : "سفر با موفقیت به پایان رسید.");
       router.push("/panel/runs/" + encodeURIComponent(t.id));
     } catch (error) {
       notice(

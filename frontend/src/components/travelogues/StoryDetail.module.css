@@ -1,11 +1,9 @@
 .root{display:grid;gap:26px;min-width:0}
 .root>:global(.back){width:fit-content}
-.cta{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;width:100%;max-width:1000px;margin-inline:auto;padding:22px 26px;border-radius:24px;background:#3C3E4A;color:#F3F1EC}
+.cta{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;width:100%;padding:22px 26px;border-radius:24px;background:#3C3E4A;color:#F3F1EC}
 .cta h2{font-size:1.2rem;color:#F3F1EC}
 .cta p{margin:2px 0 0;max-width:46ch;font-size:.88rem;color:rgba(243,241,236,.78)}
 .cta :global(.button){background:#F3F1EC;color:#30323D}
 .cta :global(.button):hover{background:#fff}
-.comments{width:100%;max-width:1000px;margin-inline:auto}
+.comments{width:100%}
 @media(max-width:650px){.root{gap:20px;max-width:100%}.cta{padding:18px}.cta :global(.button){width:100%}}
-.root>:global(*){width:100%;max-width:1000px;margin-inline:auto}
-.root>:global(.back){width:fit-content;margin-inline:0}

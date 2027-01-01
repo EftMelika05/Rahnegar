@@ -1,0 +1,21 @@
+.post { display: flex; flex-direction: column; background: #fcfbf8; border: 1px solid #dbd5cd; border-radius: 26px; padding: 10px; box-shadow: 0 8px 24px rgba(60, 62, 74, 0.07); transition: transform 0.25s, box-shadow 0.25s; }
+.post:hover { transform: translateY(-6px); box-shadow: 0 20px 40px rgba(60, 62, 74, 0.16); }
+.media { position: relative; }
+.photo { display: block; aspect-ratio: 4 / 3; border-radius: 18px; overflow: hidden; background: #e6ded0; }
+.photo img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.5s; }
+.post:hover .photo img { transform: scale(1.06); }
+.city { position: absolute; top: 12px; right: 12px; display: inline-flex; align-items: center; gap: 5px; padding: 4px 12px; border-radius: 999px; background: rgba(252, 251, 248, 0.92); color: #3c3e4a; font-size: 0.78rem; font-weight: 700; }
+.save { position: absolute; top: 10px; left: 10px; }
+.save > button { background: rgba(252, 251, 248, 0.94); }
+.stamp { position: absolute; bottom: -22px; left: 18px; display: grid; place-content: center; justify-items: center; width: 56px; height: 56px; border-radius: 50%; background: #fcfbf8; border: 2px dashed #81705d; outline: 4px solid #fcfbf8; color: #3c3e4a; font-size: 0.66rem; line-height: 1.2; transform: rotate(-8deg); }
+.stamp strong { font-size: 1.15rem; }
+.body { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 18px 10px 6px; overflow-wrap: anywhere; }
+.body h3 { margin: 0; font-size: 1.12rem; color: #30323d; line-height: 1.8; }
+.body p { margin: 0; color: #666873; font-size: 0.87rem; line-height: 1.95; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.meta { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.76rem; color: #81705d; }
+.meta span { display: inline-flex; align-items: center; gap: 5px; }
+.foot { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: auto; padding-top: 12px; border-top: 1px dashed #c8b9a6; font-size: 0.82rem; }
+.author { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
+.author span { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #3c3e4a; color: #f3f1ec; }
+.more { display: inline-flex; align-items: center; gap: 5px; margin-inline-start: auto; font-weight: 700; color: #3c3e4a; }
+@media (prefers-reduced-motion: reduce) { .post, .photo img { transition: none; } }

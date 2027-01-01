@@ -14,18 +14,22 @@ import {getPlaces} from "@/lib/places-api";
 import {getPublicPlans} from "@/lib/plans-api";
 import {useApiResource} from "@/lib/use-api-resource";
 import {ApiStatus} from "@/components/ui/ApiStatus";
+import {listStories} from "@/lib/travelogues-api";
+import {useStore} from "@/lib/state";
+import {StoryPost} from "@/components/travelogues/StoryPost";
+import {GalleryCard} from "@/components/plans/PlanList";
 import {
   Action,
   Icon,
   Picture,
   PlaceCard,
-  PlanCard,
   Section,
-  StoryCard,
 } from "@/components/ui";
 export function Home() {
   const placeResource=useApiResource("home-places",signal=>getPlaces({},signal));
   const planResource=useApiResource("home-plans",signal=>getPublicPlans({},signal));
+  const {data}=useStore();
+  const storyResource=useApiResource(`home-stories:${data.user?.id||""}`,signal=>listStories({page_size:3},signal));
   const places=placeResource.data||[],plans=planResource.data?.plans||[];
   return (
     <>
@@ -102,7 +106,7 @@ export function Home() {
                 n: 5,
                 title: "آماده سفر شو",
                 desc: "پلنت رو تغییر بده و به سفر برو",
-                href: "/panel/plancards",
+                href: "/plans",
                 Icon: Footprints,
               },
               {
@@ -179,14 +183,17 @@ export function Home() {
         </aside>
         <Section title="پلن‌کارت‌های منتخب" href="/plans">
           <ApiStatus loading={planResource.loading} error={planResource.error} empty={planResource.data?.plans.length===0?"هنوز پلن عمومی ثبت نشده است.":""} retry={planResource.retry}/>
-          <div className="grid">
-            {plans.slice(0,4).map((p) => (
-              <PlanCard key={p.id} plan={p} />
+          <div className={styles.plans}>
+            {plans.slice(0,3).map((p) => (
+              <GalleryCard key={p.id} plan={p} />
             ))}
           </div>
         </Section>
         <Section title="روایت‌هایی از دل سفر" href="/explore">
-          <ApiStatus empty="سرویس سفرنامه‌ها هنوز به بک‌اند متصل نشده است."/>
+          <ApiStatus loading={storyResource.loading} error={storyResource.error} empty={storyResource.data?.travelogues.length===0?"هنوز سفرنامه‌ای منتشر نشده است.":""} retry={storyResource.retry}/>
+          <div className={styles.stories}>
+            {storyResource.data?.travelogues.map((x) => <StoryPost key={x.id} story={x} />)}
+          </div>
         </Section>
         <p style={{fontSize:".75rem",marginBlock:"1rem"}}><a href="/image-credits.txt" target="_blank" rel="noreferrer">منابع و مجوز تصاویر</a></p>
       </div>

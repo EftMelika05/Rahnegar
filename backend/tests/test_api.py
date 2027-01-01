@@ -179,6 +179,13 @@ class ApiTests(TestCase):
         for item in items:
             self.assertEqual(self.send(self.a, "patch", base + f"items/{item['id']}/", {"status": "completed"}).status_code, 200)
         self.assertEqual(self.send(self.a, "post", base + "complete/").status_code, 200)
+        public = self.guest.get("/api/plans/public/").json()["plans"]
+        self.assertIn(str(plan_id), [str(x["id"]) for x in public])
+        hide = f"/api/plans/{plan_id}/visibility/"
+        self.assertEqual(self.send(self.b, "post", hide, {"public": False}).status_code, 404)
+        self.assertEqual(self.send(self.a, "post", hide, {"public": False}).status_code, 200)
+        self.assertEqual(self.guest.get(f"/api/plans/{plan_id}/").status_code, 404)
+        self.assertEqual(self.send(self.a, "post", hide, {"public": True}).status_code, 200)
         self.assertEqual(self.send(self.b, "post", "/api/travelogues/", create).status_code, 404)
         first = self.send(self.a, "post", "/api/travelogues/", create).json()["travelogue"]
         self.assertEqual(first["status"], "draft")
